@@ -264,13 +264,15 @@ fun ForecastHistoryScreen(
                             ) {
                                 Text("تقييم التوقع الآن وفق السعر الفعلي")
                             }
-                        } else if (!meta.evaluationNoteAr.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "نتيجة التقييم: ${meta.evaluationNoteAr}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = statusColor
-                            )
+                        } else {
+                            meta.evaluationNoteAr?.takeIf { it.isNotBlank() }?.let { evalNote ->
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "نتيجة التقييم: $evalNote",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = statusColor
+                                )
+                            }
                         }
                     }
                 }

@@ -102,8 +102,8 @@ fun TechnicalIndicatorsScreen(
         TechnicalIndicatorsEngine.evaluateMultiTimeframe(mtfMap)
     }
 
-    fun fmtPrice(v: Double?): String = if (v == null) "—" else "$${"%.2f".format(Locale.US, v)}"
-    fun fmtNum(v: Double?, d: Int = 2): String = if (v == null) "—" else "%.${d}f".format(Locale.US, v)
+    fun fmtPrice(v: Double?): String = if (v == null) "—" else "$" + String.format(Locale.US, "%.2f", v)
+    fun fmtNum(v: Double?, d: Int = 2): String = if (v == null) "—" else String.format(Locale.US, "%.${d}f", v)
 
     fun dirColor(dir: MarketDirection) = when (dir) {
         MarketDirection.BULLISH -> semantics.bullish

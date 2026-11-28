@@ -211,7 +211,7 @@ fun HomeScreen(
 
                 PriceSummaryCard(
                     title = sanaa21?.titleAr ?: "الذهب المحلي – صنعاء (عيار 21)",
-                    primaryValue = if (sanaa21?.sellPrice != null || sanaa21?.buyPrice != null) {
+                    primaryValue = if (sanaa21 != null && (sanaa21.sellPrice != null || sanaa21.buyPrice != null)) {
                         "بيع: ${formatNumber(sanaa21.sellPrice, 0)} · شراء: ${formatNumber(sanaa21.buyPrice, 0)} YER"
                     } else "—",
                     detailText = if (sanaa21 != null) {

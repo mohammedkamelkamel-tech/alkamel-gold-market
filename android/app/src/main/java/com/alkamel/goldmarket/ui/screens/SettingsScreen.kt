@@ -240,8 +240,10 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(text = riskPlan.explanationAr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else if (!riskPlan.errorAr.isNullOrBlank()) {
-                        Text(text = riskPlan.errorAr, style = MaterialTheme.typography.bodySmall, color = semantics.neutralWarning)
+                    } else {
+                        riskPlan.errorAr?.takeIf { it.isNotBlank() }?.let { errText ->
+                            Text(text = errText, style = MaterialTheme.typography.bodySmall, color = semantics.neutralWarning)
+                        }
                     }
 
                     Text(

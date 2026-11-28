@@ -86,7 +86,7 @@ fun GlobalGoldScreen(
     ) {
         item { OfflineCacheBanner(snapshot = snapshot) }
 
-        if (snapshot.lastNetworkError != null) {
+        snapshot.lastNetworkError?.let { netError ->
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -95,7 +95,7 @@ fun GlobalGoldScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = snapshot.lastNetworkError,
+                        text = netError,
                         style = MaterialTheme.typography.bodyMedium,
                         color = semantics.bearish,
                         modifier = Modifier.padding(14.dp)

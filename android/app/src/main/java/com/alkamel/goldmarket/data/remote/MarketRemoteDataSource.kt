@@ -360,7 +360,7 @@ class MarketRemoteDataSource {
 
             val parsed = mutableListOf<OhlcvCandle>()
             if (timestamps != null && opens != null && highs != null && lows != null && closes != null) {
-                val count = minOf(timestamps.length(), opens.length(), highs.length(), lows.length(), closes.length())
+                val count = listOf(timestamps.length(), opens.length(), highs.length(), lows.length(), closes.length()).min()
                 for (i in 0 until count) {
                     val o = opens.optDouble(i, Double.NaN)
                     val h = highs.optDouble(i, Double.NaN)
@@ -464,53 +464,60 @@ class MarketRemoteDataSource {
         symbol: String,
         labelAr: String,
         thresholdPct: Double
-    ): RemoteMacroDriver? = runCatching {
-        val encoded = java.net.URLEncoder.encode(symbol, "UTF-8")
-        val body = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1d&range=5d")
-        val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
-        val meta = result.optJSONObject("meta")
-        val closesArr = result.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0).optJSONArray("close")
-        val closes = mutableListOf<Double>()
-        if (closesArr != null) {
-            for (i in 0 until closesArr.length()) {
-                val v = closesArr.optDouble(i, Double.NaN)
-                if (!v.isNaN() && v > 0.0) closes += v
+    ): RemoteMacroDriver? {
+        return try {
+            val encoded = java.net.URLEncoder.encode(symbol, "UTF-8")
+            val body = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1d&range=5d")
+            val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+            val meta = result.optJSONObject("meta")
+            val closesArr = result.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0).optJSONArray("close")
+            val closes = mutableListOf<Double>()
+            if (closesArr != null) {
+                for (i in 0 until closesArr.length()) {
+                    val v = closesArr.optDouble(i, Double.NaN)
+                    if (!v.isNaN() && v > 0.0) closes += v
+                }
             }
-        }
-        val current = meta?.optDouble("regularMarketPrice", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
-            ?: closes.lastOrNull()
-            ?: return@runCatching null
-        val prev = if (closes.size >= 2) closes[closes.size - 2]
-        else meta?.optDouble("chartPreviousClose", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
-            ?: return@runCatching null
-        val changePct = ((current - prev) / prev) * 100.0
-        val impact = when {
-            changePct <= -thresholdPct -> MacroGoldImpact.BULLISH
-            changePct >= thresholdPct -> MacroGoldImpact.BEARISH
-            else -> MacroGoldImpact.NEUTRAL
-        }
-        val summary = when (impact) {
-            MacroGoldImpact.BULLISH -> if (symbol == "DX-Y.NYB") {
-                "تراجع مؤشر الدولار يدعم عادةً ارتفاع الذهب."
+            val current = meta?.optDouble("regularMarketPrice", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
+                ?: closes.lastOrNull()
+                ?: return null
+            val prev = if (closes.size >= 2) {
+                closes[closes.size - 2]
             } else {
-                "انخفاض عائد السندات الأمريكية يدعم جاذبية الذهب."
+                meta?.optDouble("chartPreviousClose", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
+                    ?: return null
             }
-            MacroGoldImpact.BEARISH -> if (symbol == "DX-Y.NYB") {
-                "ارتفاع مؤشر الدولار يضغط عادةً على أسعار الذهب."
-            } else {
-                "ارتفاع عائد السندات الأمريكية يزيد الضغط على الذهب."
+            val changePct = ((current - prev) / prev) * 100.0
+            val impact = when {
+                changePct <= -thresholdPct -> MacroGoldImpact.BULLISH
+                changePct >= thresholdPct -> MacroGoldImpact.BEARISH
+                else -> MacroGoldImpact.NEUTRAL
             }
-            MacroGoldImpact.NEUTRAL -> "تغير محدود ذو أثر محايد حالياً."
+            val summary = when (impact) {
+                MacroGoldImpact.BULLISH -> if (symbol == "DX-Y.NYB") {
+                    "تراجع مؤشر الدولار يدعم عادةً ارتفاع الذهب."
+                } else {
+                    "انخفاض عائد السندات الأمريكية يدعم جاذبية الذهب."
+                }
+                MacroGoldImpact.BEARISH -> if (symbol == "DX-Y.NYB") {
+                    "ارتفاع مؤشر الدولار يضغط عادةً على أسعار الذهب."
+                } else {
+                    "ارتفاع عائد السندات الأمريكية يزيد الضغط على الذهب."
+                }
+                MacroGoldImpact.NEUTRAL -> "تغير محدود ذو أثر محايد حالياً."
+            }
+            RemoteMacroDriver(
+                symbol = symbol,
+                labelAr = labelAr,
+                value = current,
+                changePercent = changePct,
+                goldImpact = impact,
+                impactSummaryAr = summary
+            )
+        } catch (_: Throwable) {
+            null
         }
-        RemoteMacroDriver(
-            symbol = symbol,
-            labelAr = labelAr,
-            value = current,
-            changePercent = changePct,
-            goldImpact = impact,
-            impactSummaryAr = summary
-        )
-    }.getOrNull()
+    }
 
     private fun fetchGoldHeadlines(): List<RemoteMacroHeadline> {
         val urls = listOf(
@@ -755,7 +762,7 @@ class MarketRemoteDataSource {
                 val quotes = mutableListOf<RemoteWatchlistQuote>()
                 for (sym in symbols.distinct()) {
                     val metaInfo = allowed[sym] ?: continue
-                    runCatching {
+                    try {
                         val encoded = java.net.URLEncoder.encode(sym, "UTF-8")
                         val body = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=1h&range=5d")
                         val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
@@ -770,7 +777,7 @@ class MarketRemoteDataSource {
                         }
                         val price = meta?.optDouble("regularMarketPrice", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
                             ?: points.lastOrNull()
-                            ?: return@runCatching
+                            ?: continue
                         val prev = meta?.optDouble("chartPreviousClose", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
                             ?: points.firstOrNull()
                         val chgPct = if (prev != null && prev > 0.0) ((price - prev) / prev) * 100.0 else null
@@ -782,6 +789,8 @@ class MarketRemoteDataSource {
                             changePercent = chgPct,
                             sparkline = points.takeLast(24)
                         )
+                    } catch (_: Throwable) {
+                        // Ignore individual symbol failure so other watchlist quotes still load
                     }
                 }
                 quotes
