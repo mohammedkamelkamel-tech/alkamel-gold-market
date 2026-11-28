@@ -34,13 +34,11 @@ android {
         buildConfigField("String", "METALPRICE_API_KEY", "\"${secretProp("METALPRICE_API_KEY")}\"")
         buildConfigField("String", "TWELVEDATA_API_KEY", "\"${secretProp("TWELVEDATA_API_KEY")}\"")
 
+        resourceConfigurations += "ar"
+
         vectorDrawables {
             useSupportLibrary = true
         }
-    }
-
-    androidResources {
-        localeFilters += listOf("ar")
     }
 
     buildTypes {
