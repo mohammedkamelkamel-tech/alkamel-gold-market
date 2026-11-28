@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,10 +61,19 @@ enum class AlKamelSection(
     ),
     LOCAL_GOLD_SANAA(
         route = "local_gold_sanaa",
-        titleAr = "الذهب المحلي – صنعاء",
-        shortTitleAr = "صنعاء",
-        subtitleAr = "أسعار عيارات الذهب والجنيه الذهب في سوق صنعاء المحلي.",
+        titleAr = "الذهب المحلي – اليمن",
+        shortTitleAr = "اليمن",
+        subtitleAr = "أسعار عيارات الذهب والجنيه الذهب في سوق اليمن المحلي.",
         icon = Icons.Rounded.LocationOn,
+        group = NavigationGroup.MARKETS,
+        isBottomPrimary = true
+    ),
+    SANAA_DIRECT(
+        route = "sanaa_direct",
+        titleAr = "صنعاء",
+        shortTitleAr = "صنعاء",
+        subtitleAr = "متابعة مصادر السوق المحلي المباشرة لأسعار الذهب والصرافة في صنعاء.",
+        icon = Icons.Rounded.Storefront,
         group = NavigationGroup.MARKETS,
         isBottomPrimary = true
     ),

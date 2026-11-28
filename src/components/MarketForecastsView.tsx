@@ -182,10 +182,10 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-xs text-[#9A7418] dark:text-[#D4AF37]">
-              نطاقات سعرية احتمالية وسيناريوهات بديلة · تحليل مستقل لسوق صنعاء المحلي وللسوق العالمي
+              نطاقات سعرية احتمالية وسيناريوهات بديلة · تحليل مستقل لسوق اليمن المحلي وللسوق العالمي
             </p>
             <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#141416] dark:text-[#F4F2ED]">
-              توقعات السوق (صنعاء المحلي والعالمي)
+              توقعات السوق (اليمن المحلي والعالمي)
             </h2>
           </div>
 
@@ -224,7 +224,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
-              <span>توقعات الذهب المحلي – صنعاء</span>
+              <span>توقعات الذهب المحلي – اليمن</span>
             </button>
             <button
               type="button"
@@ -270,10 +270,10 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-[#141416] dark:text-[#F4F2ED]">
-                  معطيات السوق الميداني في صنعاء (تُضبط بشفافية حسب الواقع الحالي)
+                  معطيات السوق الميداني في اليمن (تُضبط بشفافية حسب الواقع الحالي)
                 </h3>
                 <p className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-                  يجمع التوقع المحلي بين السعر العالمي، صرف الدولار بصنعاء، السعر المحلي، الفجوة السعرية، العرض والطلب، المصنعية، والظروف الاقتصادية.
+                  يجمع التوقع المحلي بين السعر العالمي، صرف الدولار في اليمن، السعر المحلي، الفجوة السعرية، العرض والطلب، المصنعية، والظروف الاقتصادية.
                 </p>
               </div>
               <button
@@ -281,7 +281,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
                 onClick={onOpenRecordQuote}
                 className="px-3.5 py-2 rounded-xl border border-[#D4AF37]/60 text-xs font-semibold text-[#9A7418] dark:text-[#F3D06B] hover:bg-[#FAF8F4] dark:hover:bg-[#1A1A21] whitespace-nowrap cursor-pointer"
               >
-                تحديث صرف الدولار / أسعار صنعاء
+                تحديث صرف الدولار / أسعار اليمن
               </button>
             </div>
 
@@ -390,7 +390,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
                 onClick={onOpenRecordQuote}
                 className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#09090B] text-xs font-semibold hover:bg-[#E2BE57] cursor-pointer"
               >
-                تسجيل سعر الدولار في صنعاء والأسعار المحلية الآن
+                تسجيل سعر الدولار في اليمن والأسعار المحلية الآن
               </button>
             </div>
           ) : (
@@ -400,7 +400,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-1.5">
                     <p className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-                      توقع السوق المحلي – صنعاء · {sanaaReport.timeframeLabelAr}
+                      توقع السوق المحلي – اليمن · {sanaaReport.timeframeLabelAr}
                     </p>
                     <div
                       className={`flex items-center gap-2.5 text-2xl font-bold ${dirColorClass(
@@ -431,7 +431,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
                 {/* Expected Price RANGES for Karats 24, 21, 18 (Never a single guaranteed price) */}
                 <div className="space-y-3 pt-2">
                   <h4 className="text-sm font-bold text-[#141416] dark:text-[#F4F2ED]">
-                    النطاق السعري المتوقع في صنعاء (نطاق احتمالي وليس رقماً مؤكداً)
+                    النطاق السعري المتوقع في اليمن (نطاق احتمالي وليس رقماً مؤكداً)
                   </h4>
                   <div
                     className={`grid gap-4 ${
@@ -490,7 +490,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
 
                 <div className="pt-4 border-t border-[#EFE9DC] dark:border-[#202027] space-y-1.5">
                   <h4 className="text-sm font-bold text-[#141416] dark:text-[#F3D06B]">
-                    السيناريو البديل (صنعاء)
+                    السيناريو البديل (اليمن)
                   </h4>
                   <p className="text-xs sm:text-sm leading-relaxed text-[#2C2B28] dark:text-[#D4D2CB]">
                     {sanaaReport.alternativeScenarioAr}
@@ -505,7 +505,7 @@ export const MarketForecastsView: React.FC<MarketForecastsViewProps> = ({
               {/* All 8 Sana'a Local Factors Breakdown */}
               <div className="rounded-2xl border border-[#E2DACA] dark:border-[#25252D] bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4">
                 <h3 className="text-base font-bold text-[#141416] dark:text-[#F4F2ED]">
-                  تحليل العوامل الثمانية المؤثرة في سوق الذهب بصنعاء
+                  تحليل العوامل الثمانية المؤثرة في سوق الذهب في اليمن
                 </h3>
                 <div className="divide-y divide-[#EFE9DC] dark:divide-[#202027]">
                   {sanaaReport.factors.map((factor) => (

@@ -109,7 +109,7 @@ class MarketRemoteDataSource {
             val tsUnix = json.optLong("time_last_update_unix", 0L)
             RemoteFxResult(
                 usdToYerInternational = yer,
-                sourceLabelAr = "Open Exchange Rates (مرجعي دولي — غير مطابق بالضرورة لسوق صنعاء)",
+                sourceLabelAr = "Open Exchange Rates (مرجعي دولي — غير مطابق بالضرورة للسوق المحلي في اليمن)",
                 fetchedAtMillis = if (tsUnix > 0L) tsUnix * 1000L else System.currentTimeMillis()
             )
         }

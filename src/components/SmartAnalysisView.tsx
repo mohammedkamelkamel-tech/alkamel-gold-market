@@ -313,7 +313,7 @@ export const SmartAnalysisView: React.FC<SmartAnalysisViewProps> = ({
               onClick={onOpenForecasts}
               className="px-3.5 py-2 rounded-xl border border-[#E2DACA] dark:border-[#2A2A34] text-xs font-medium text-[#141416] dark:text-[#F4F2ED] hover:bg-[#FAF8F4] dark:hover:bg-[#1A1A21] whitespace-nowrap cursor-pointer"
             >
-              توقعات صنعاء والعالمي
+              توقعات اليمن والعالمي
             </button>
             {onRecordForecast && (
               <button

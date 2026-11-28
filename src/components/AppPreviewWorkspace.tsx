@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   Menu,
+  RefreshCw,
   Smartphone,
   Monitor,
   X,
@@ -16,6 +17,7 @@ import {
 import { SectionIcon } from './SectionIcon';
 import { AlKamelEmblemSvg } from './AlKamelBrandMark';
 import {
+  ASSET_KEYS,
   addPriceAlertInDb,
   addWatchlistItemInDb,
   applyForecastEvaluationInDb,
@@ -45,14 +47,18 @@ import {
   fetchGlobalGoldQuote,
   fetchInternationalFx,
   fetchProviderAvailability,
+  fetchSanaaDirectMarket,
+  loadCachedSanaaDirect,
   type GoldProviderId,
   type ProviderAvailability,
+  type SanaaDirectMarketPayload,
 } from '../services/marketApiClient';
 import { HomeStageTwoView } from './HomeStageTwoView';
 import { GoldCalculatorView } from './GoldCalculatorView';
 import { ManualQuoteModal } from './ManualQuoteModal';
 import { GlobalGoldView } from './GlobalGoldView';
 import { LocalGoldSanaaView } from './LocalGoldSanaaView';
+import { SanaaDirectView } from './SanaaDirectView';
 import { GlobalVsLocalComparisonView } from './GlobalVsLocalComparisonView';
 import { ChartsStageFourView } from './ChartsStageFourView';
 import { TechnicalIndicatorsView } from './TechnicalIndicatorsView';
@@ -98,6 +104,12 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
   const [providers, setProviders] = useState<ProviderAvailability[]>(DEFAULT_PROVIDERS);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [sanaaDirect, setSanaaDirect] = useState<SanaaDirectMarketPayload | null>(() =>
+    loadCachedSanaaDirect()
+  );
+  const [isSyncingSanaa, setIsSyncingSanaa] = useState(false);
+  const [sanaaSyncError, setSanaaSyncError] = useState<string | null>(null);
+  const didRunStartupAutoRefresh = useRef(false);
 
   useEffect(() => {
     const onOnline = () => setIsBrowserOnline(true);
@@ -144,7 +156,69 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
     }));
   };
 
-  const handleRefreshGlobalMarket = async (overrideProvider?: GoldProviderId) => {
+  const handleRefreshSanaaDirect = async (
+    overrideGlobalOunce?: number | null,
+    overrideSavedFx?: number | null
+  ) => {
+    if (cachedSnapshot.isEffectivelyOffline) {
+      setSanaaSyncError(
+        'وضع عدم الاتصال نشط — يعرض قسم صنعاء آخر قراءة تم حفظها محلياً على جهازك.'
+      );
+      return;
+    }
+
+    const globalOunce =
+      overrideGlobalOunce ??
+      dbTables.savedPrices.find((p) => p.assetKey === ASSET_KEYS.GLOBAL_XAU_USD)
+        ?.spotPrice ??
+      null;
+    const savedFx =
+      overrideSavedFx ??
+      dbTables.savedPrices.find((p) => p.assetKey === ASSET_KEYS.FX_USD_YER)
+        ?.spotPrice ??
+      null;
+
+    setIsSyncingSanaa(true);
+    setSanaaSyncError(null);
+    try {
+      const previous = loadCachedSanaaDirect();
+      const result = await fetchSanaaDirectMarket(globalOunce, savedFx);
+      if (result.ok) {
+        const fresh = result.data;
+        const freshHasDirect =
+          fresh.coinReadings.length > 0 ||
+          fresh.karatReadings.some((k) => k.origin === 'DIRECT_LOCAL_SOURCE');
+        const prevHasDirect =
+          previous !== null &&
+          (previous.coinReadings.length > 0 ||
+            previous.karatReadings.some(
+              (k) => k.origin === 'DIRECT_LOCAL_SOURCE'
+            ));
+
+        if (!freshHasDirect && prevHasDirect && previous) {
+          setSanaaDirect({
+            ...previous,
+            overallStatusAr: `تعذر سحب أسعار جديدة حالياً — تُعرض آخر بيانات محفوظة محلياً من ${previous.primarySourceNameAr}`,
+            sourceStatuses: fresh.sourceStatuses,
+          });
+          setSanaaSyncError(
+            'تعذر تحديث الأسعار من المصادر حالياً — تُعرض آخر قراءة محفوظة محلياً دون اختلاق أي أرقام.'
+          );
+        } else {
+          setSanaaDirect(fresh);
+        }
+      } else {
+        setSanaaSyncError(result.errorAr);
+      }
+    } finally {
+      setIsSyncingSanaa(false);
+    }
+  };
+
+  const handleRefreshGlobalMarket = async (
+    overrideProvider?: GoldProviderId,
+    alsoRefreshSanaa = false
+  ) => {
     if (cachedSnapshot.isEffectivelyOffline) {
       setSyncError(
         'وضع عدم الاتصال نشط حالياً. يعرض التطبيق آخر البيانات المحفوظة محلياً دون محاولة الاتصال بالشبكة.'
@@ -158,6 +232,7 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
     setIsSyncing(true);
     setSyncError(null);
 
+    let freshOunce: number | null = null;
     try {
       const [goldResult, fxResult] = await Promise.all([
         fetchGlobalGoldQuote(activeProvider),
@@ -169,6 +244,7 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
       }
 
       if (goldResult.ok) {
+        freshOunce = goldResult.data.ounceUsd;
         setDbTables((prev) => {
           let next = upsertRemoteGlobalGoldInDb(prev, goldResult.data);
           if (fxResult.ok) {
@@ -185,7 +261,51 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
     } finally {
       setIsSyncing(false);
     }
+
+    if (alsoRefreshSanaa) {
+      await handleRefreshSanaaDirect(freshOunce);
+    }
   };
+
+  const handleRefreshAllMarkets = async () => {
+    await handleRefreshGlobalMarket(undefined, true);
+  };
+
+  // Smart 15-minute background auto-refresh on app launch (Global + Sana'a)
+  useEffect(() => {
+    if (didRunStartupAutoRefresh.current || cachedSnapshot.isEffectivelyOffline) {
+      return;
+    }
+    didRunStartupAutoRefresh.current = true;
+
+    const AUTO_REFRESH_MS = 15 * 60 * 1000;
+    const now = Date.now();
+    const globalRec = dbTables.savedPrices.find(
+      (p) => p.assetKey === ASSET_KEYS.GLOBAL_XAU_USD
+    );
+    const isGlobalStale =
+      !globalRec || now - globalRec.updatedAtMillis >= AUTO_REFRESH_MS;
+
+    const cachedSanaa = loadCachedSanaaDirect();
+    const hasBoqash =
+      cachedSanaa?.sourceStatuses.some((s) => s.sourceUrl.includes('boqash.com')) ??
+      false;
+    const isSanaaStale =
+      !cachedSanaa?.fetchedAtMillis ||
+      !hasBoqash ||
+      now - cachedSanaa.fetchedAtMillis >= AUTO_REFRESH_MS;
+
+    if (isGlobalStale && isSanaaStale) {
+      void handleRefreshAllMarkets();
+    } else if (isGlobalStale) {
+      void handleRefreshGlobalMarket(undefined, false);
+    } else if (isSanaaStale) {
+      void handleRefreshSanaaDirect();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cachedSnapshot.isEffectivelyOffline]);
+
+  const isAnySyncing = isSyncing || isSyncingSanaa;
 
   const handleToggleManualOffline = (enabled: boolean) => {
     if (!enabled) setSyncError(null);
@@ -287,7 +407,7 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
             جميع أقسام التطبيق
           </h2>
           <p className="mt-1 text-sm text-[#5D5A52] dark:text-[#A5A29B]">
-            دليل منظم للأقسام الـ 17 في «الكامل – بورصة الذهب» وشاشة مقارنة العالمي والمحلي.
+            دليل منظم للأقسام الـ 18 في «الكامل – بورصة الذهب» وشاشة مقارنة العالمي والمحلي.
           </p>
         </div>
         <button
@@ -353,9 +473,10 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
       return (
         <GlobalVsLocalComparisonView
           snapshot={cachedSnapshot}
+          sanaaDirect={sanaaDirect}
           compact={compact}
-          isSyncing={isSyncing}
-          onRefreshLive={() => handleRefreshGlobalMarket()}
+          isSyncing={isAnySyncing}
+          onRefreshLive={() => handleRefreshAllMarkets()}
           onOpenRecordQuote={() => setRecordModalOpen(true)}
           onToggleManualOffline={handleToggleManualOffline}
         />
@@ -383,12 +504,12 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
           compact={compact}
           providers={providers}
           selectedProvider={dbTables.userSettings.selectedGoldProvider}
-          isSyncing={isSyncing}
+          isSyncing={isAnySyncing}
           syncError={syncError}
           onSelectProvider={(p) => {
             handleSelectProvider(p);
           }}
-          onRefreshLive={() => handleRefreshGlobalMarket()}
+          onRefreshLive={() => handleRefreshAllMarkets()}
           onOpenComparison={() => handleSelectRoute('global_vs_local')}
           onOpenRecordQuote={() => setRecordModalOpen(true)}
           onToggleManualOffline={handleToggleManualOffline}
@@ -401,10 +522,24 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
         <LocalGoldSanaaView
           snapshot={cachedSnapshot}
           compact={compact}
-          isSyncing={isSyncing}
-          onRefreshLive={() => handleRefreshGlobalMarket()}
+          isSyncing={isAnySyncing}
+          onRefreshLive={() => handleRefreshAllMarkets()}
           onOpenRecordQuote={() => setRecordModalOpen(true)}
           onOpenComparison={() => handleSelectRoute('global_vs_local')}
+          onToggleManualOffline={handleToggleManualOffline}
+        />
+      );
+    }
+
+    if (activeSection.id === 'sanaa_direct') {
+      return (
+        <SanaaDirectView
+          snapshot={cachedSnapshot}
+          compact={compact}
+          sanaaDirect={sanaaDirect}
+          isSyncingSanaa={isSyncingSanaa}
+          sanaaSyncError={sanaaSyncError}
+          onRefreshSanaaDirect={() => void handleRefreshSanaaDirect()}
           onToggleManualOffline={handleToggleManualOffline}
         />
       );
@@ -497,6 +632,7 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
       return (
         <AlertsSystemView
           snapshot={cachedSnapshot}
+          sanaaDirect={sanaaDirect}
           compact={compact}
           onAddAlert={handleAddAlert}
           onToggleAlert={handleToggleAlert}
@@ -527,7 +663,10 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
       return (
         <GoldCalculatorView
           snapshot={cachedSnapshot}
+          sanaaDirect={sanaaDirect}
           compact={compact}
+          isSyncing={isAnySyncing}
+          onRefreshAll={() => void handleRefreshAllMarkets()}
           onOpenRecordQuote={() => setRecordModalOpen(true)}
           onToggleManualOffline={handleToggleManualOffline}
         />
@@ -608,31 +747,43 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
           </p>
         </div>
 
-        <div className="hidden lg:flex items-center gap-1 p-1 rounded-xl bg-[#F3EFE6] dark:bg-[#151519] border border-[#E2DACA] dark:border-[#25252D] shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => setLayoutMode('desktop')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
-              layoutMode === 'desktop'
-                ? 'bg-white dark:bg-[#23232B] text-[#141416] dark:text-[#F3D06B]'
-                : 'text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#141416] dark:hover:text-[#F4F2ED]'
-            }`}
+            onClick={() => void handleRefreshAllMarkets()}
+            disabled={isAnySyncing || cachedSnapshot.isEffectivelyOffline}
+            className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#D4AF37] text-[#09090B] hover:bg-[#E2BE57] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Monitor className="w-3.5 h-3.5" />
-            <span>عرض موسّع</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isAnySyncing ? 'animate-spin' : ''}`} />
+            <span>{isAnySyncing ? 'جاري التحديث...' : 'تحديث العالمي وصنعاء'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setLayoutMode('mobile')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
-              layoutMode === 'mobile'
-                ? 'bg-white dark:bg-[#23232B] text-[#141416] dark:text-[#F3D06B]'
-                : 'text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#141416] dark:hover:text-[#F4F2ED]'
-            }`}
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-            <span>محاكاة أندرويد</span>
-          </button>
+
+          <div className="hidden lg:flex items-center gap-1 p-1 rounded-xl bg-[#F3EFE6] dark:bg-[#151519] border border-[#E2DACA] dark:border-[#25252D]">
+            <button
+              type="button"
+              onClick={() => setLayoutMode('desktop')}
+              className={`px-3.5 py-2 text-xs font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                layoutMode === 'desktop'
+                  ? 'bg-white dark:bg-[#23232B] text-[#141416] dark:text-[#F3D06B]'
+                  : 'text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#141416] dark:hover:text-[#F4F2ED]'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              <span>عرض موسّع</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayoutMode('mobile')}
+              className={`px-3.5 py-2 text-xs font-medium rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+                layoutMode === 'mobile'
+                  ? 'bg-white dark:bg-[#23232B] text-[#141416] dark:text-[#F3D06B]'
+                  : 'text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#141416] dark:hover:text-[#F4F2ED]'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>محاكاة أندرويد</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -803,11 +954,12 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => handleSelectRoute('settings')}
-                aria-label="الإعدادات"
-                className="w-11 h-11 -ml-2 rounded-xl flex items-center justify-center text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#9A7418] dark:hover:text-[#D4AF37] cursor-pointer"
+                onClick={() => void handleRefreshAllMarkets()}
+                disabled={isAnySyncing || cachedSnapshot.isEffectivelyOffline}
+                aria-label="تحديث أسعار العالمي وصنعاء"
+                className="w-11 h-11 -ml-2 rounded-xl flex items-center justify-center text-[#9A7418] dark:text-[#D4AF37] disabled:opacity-45 hover:bg-[#FAF8F4] dark:hover:bg-[#18181D] cursor-pointer"
               >
-                <SectionIcon id="settings" className="w-5 h-5" />
+                <RefreshCw className={`w-5 h-5 ${isAnySyncing ? 'animate-spin' : ''}`} />
               </button>
             </div>
 
@@ -816,8 +968,8 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
               {renderSectionContent(true)}
             </div>
 
-            {/* Android 5-Tab Bottom Navigation Bar */}
-            <div className="h-[68px] px-2 bg-white dark:bg-[#111114] border-t border-[#E2DACA] dark:border-[#222229] grid grid-cols-5 items-center shrink-0">
+            {/* Android 6-Tab Bottom Navigation Bar */}
+            <div className="h-[68px] px-1.5 bg-white dark:bg-[#111114] border-t border-[#E2DACA] dark:border-[#222229] grid grid-cols-6 items-center shrink-0">
               {BOTTOM_PRIMARY_SECTIONS.map((section) => {
                 const selected = activeRoute === section.id;
                 return (
@@ -935,13 +1087,13 @@ export const AppPreviewWorkspace: React.FC<AppPreviewWorkspaceProps> = ({
               <div className="py-3.5 flex items-center justify-between text-sm">
                 <span className="text-[#5D5A52] dark:text-[#A5A29B]">تبويبات الشريط السفلي</span>
                 <span className="font-semibold text-[#141416] dark:text-[#F4F2ED]">
-                  5 تبويبات (الرئيسية · العالمي · صنعاء · التحليل · المزيد)
+                  6 تبويبات (الرئيسية · العالمي · اليمن · صنعاء · التحليل · المزيد)
                 </span>
               </div>
               <div className="py-3.5 flex items-center justify-between text-sm">
                 <span className="text-[#5D5A52] dark:text-[#A5A29B]">إجمالي الأقسام المعرّفة</span>
                 <span className="font-semibold text-[#141416] dark:text-[#F4F2ED] tabular-nums">
-                  17 قسماً + صفحة المزيد
+                  18 قسماً + صفحة المزيد
                 </span>
               </div>
               <div className="py-3.5 flex items-center justify-between text-sm">

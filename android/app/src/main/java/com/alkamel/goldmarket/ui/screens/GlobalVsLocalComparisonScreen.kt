@@ -73,7 +73,7 @@ fun GlobalVsLocalComparisonScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "اختر العيار للمقارنة بين العالمي ومحلي صنعاء",
+                        text = "اختر العيار للمقارنة بين السعر العالمي الخام وسوق صنعاء الفعلي",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -96,10 +96,18 @@ fun GlobalVsLocalComparisonScreen(
 
         // Comparison Breakdown Table
         item {
+            val isAnySyncing = snapshot.isSyncing || snapshot.isSyncingSanaaDirect
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantics.subtleBorder),
+                border = BorderStroke(
+                    width = if (comparison.isFromSanaaDirectSource) 1.2.dp else 1.dp,
+                    color = if (comparison.isFromSanaaDirectSource) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        semantics.subtleBorder
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
@@ -108,44 +116,62 @@ fun GlobalVsLocalComparisonScreen(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
+                    if (!comparison.actualLocalSourceAr.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "مصدر سعر صنعاء الفعلي: ${comparison.actualLocalSourceAr} (${if (comparison.actualLocalIsConfirmed) "مباشر من السوق" else "مشتق من السوق"})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Spacer(modifier = Modifier.height(14.dp))
 
                     ComparisonRow(
-                        label = "سعر الغرام عالمياً (USD)",
+                        label = "سعر الغرام عالمياً (USD خام)",
                         value = if (comparison.globalGramUsd != null) "${formatNumber(comparison.globalGramUsd, 2)} USD" else "—"
                     )
                     HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
 
                     ComparisonRow(
-                        label = "سعر صرف الدولار المحلي (صنعاء)",
+                        label = "سعر صرف الدولار في صنعاء (USD/YER)",
                         value = if (comparison.localUsdToYerRate != null) "${formatNumber(comparison.localUsdToYerRate, 2)} YER" else "—"
                     )
                     HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
 
                     ComparisonRow(
-                        label = "السعر المحلي المحسوب (خام)",
+                        label = "السعر العالمي الخام المحسوب بالريال",
                         value = if (comparison.computedLocalRawYer != null) "${formatNumber(comparison.computedLocalRawYer, 0)} YER" else "—"
                     )
                     HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
 
                     ComparisonRow(
-                        label = "السعر المحلي الفعلي (صنعاء)",
-                        value = if (comparison.actualLocalSellYer != null) "${formatNumber(comparison.actualLocalSellYer, 0)} YER" else "غير مسجل بعد"
+                        label = "سعر البيع الفعلي في صنعاء",
+                        value = if (comparison.actualLocalSellYer != null) "${formatNumber(comparison.actualLocalSellYer, 0)} YER" else "غير متوفر بعد"
                     )
+                    if (comparison.actualLocalBuyYer != null) {
+                        HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
+                        ComparisonRow(
+                            label = "سعر الشراء الفعلي في صنعاء",
+                            value = "${formatNumber(comparison.actualLocalBuyYer, 0)} YER"
+                        )
+                    }
                     HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
 
                     ComparisonRow(
-                        label = "الفرق بين العالمي والمحلي",
+                        label = "مقدار الفارق الحقيقي في السوق",
                         value = if (comparison.diffYer != null) {
                             val sign = if (comparison.diffYer > 0) "+" else ""
-                            "$sign${formatNumber(comparison.diffYer, 0)} YER"
+                            val usdSuffix = if (comparison.diffUsd != null) {
+                                " (${if (comparison.diffUsd > 0) "+" else ""}$${formatNumber(comparison.diffUsd, 2)})"
+                            } else ""
+                            "$sign${formatNumber(comparison.diffYer, 0)} YER$usdSuffix"
                         } else "—",
                         valueColor = diffColor
                     )
                     HorizontalDivider(color = semantics.subtleBorder, modifier = Modifier.padding(vertical = 10.dp))
 
                     ComparisonRow(
-                        label = "نسبة الفرق",
+                        label = "نسبة الفارق الحقيقي (%)",
                         value = if (comparison.diffPercent != null) {
                             val sign = if (comparison.diffPercent > 0) "+" else ""
                             "$sign${formatNumber(comparison.diffPercent, 2)}%"
@@ -162,7 +188,7 @@ fun GlobalVsLocalComparisonScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "آخر تحديث للبيانات: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+                        text = "آخر تحديث للبيانات: ${formatArabicTimestamp(comparison.actualLocalUpdatedAtMillis ?: snapshot.lastUpdatedAtMillis)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -170,10 +196,10 @@ fun GlobalVsLocalComparisonScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onRefreshAllMarketData,
-                        enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
+                        enabled = !isAnySyncing && !snapshot.isEffectivelyOffline,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (snapshot.isSyncing) "جاري سحب وتحديث الأسعار..." else "تحديث تلقائي لبيانات العالمي وصنعاء")
+                        Text(if (isAnySyncing) "جاري تحديث أسعار العالمي وصنعاء..." else "تحديث أسعار العالمي وصنعاء المباشرة")
                     }
                 }
             }
@@ -182,7 +208,7 @@ fun GlobalVsLocalComparisonScreen(
         // Gap Factors Explanation
         item {
             Text(
-                text = "أسباب الفارق بين السعر العالمي وسعر صنعاء المحلي",
+                text = "أسباب الفارق بين السعر العالمي وسعر صنعاء الفعلي",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )

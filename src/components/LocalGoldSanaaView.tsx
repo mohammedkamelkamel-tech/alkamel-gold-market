@@ -119,7 +119,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
         isConfirmedLocal: direct.isConfirmed,
         isEstimated: !direct.isConfirmed,
         categoryNoteAr: direct.isConfirmed
-          ? 'سعر بيع/شراء محلي مؤكد (يشمل ظروف سوق صنعاء)'
+          ? 'سعر بيع/شراء محلي مؤكد (يشمل ظروف السوق المحلي في اليمن)'
           : 'قراءة محلية مسجلة غير مؤكدة من المحلات',
         sourceLabelAr: direct.sourceLabel,
         updatedAtMillis: direct.updatedAtMillis,
@@ -164,10 +164,10 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
       categoryNoteAr:
         estimatedRawYer !== null
           ? 'سعر ذهب خام تقديري (بدون مصنعية أو هامش المحلات)'
-          : 'بانتظار سعر الأونصة وسعر صرف صنعاء أو تسعيرة محلية',
+          : 'بانتظار سعر الأونصة وسعر صرف اليمن أو تسعيرة محلية',
       sourceLabelAr:
         estimatedRawYer !== null
-          ? `محسوب من (${globalRecord?.sourceLabel ?? 'السعر العالمي'}) × صرف صنعاء`
+          ? `محسوب من (${globalRecord?.sourceLabel ?? 'السعر العالمي'}) × صرف اليمن`
           : 'لا توجد تسعيرة محلية مسجلة بعد',
       updatedAtMillis:
         estimatedRawYer !== null
@@ -227,7 +227,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-base font-bold text-[#141416] dark:text-[#F4F2ED]">
-              {item.karatOption.labelAr} – صنعاء
+              {item.karatOption.labelAr} – اليمن
             </p>
             <p className="mt-0.5 text-[11px] text-[#5D5A52] dark:text-[#A5A29B]">
               {item.isConfirmedLocal
@@ -325,7 +325,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-[#141416] dark:text-[#F4F2ED]">
-                أسعار الذهب المحلية – صنعاء (اليمن)
+                الذهب المحلي – اليمن
               </h2>
               <p className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
                 أسعار العيارات بالريال اليمني (YER) مع إبراز عيارات 24 و21 و18 والتمييز الصريح بين الخام والمؤكد.
@@ -340,7 +340,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
               className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#D4AF37] text-[#09090B] hover:bg-[#E2BE57] flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <PlusCircle className="w-3.5 h-3.5" />
-              <span>تسجيل سعر صنعاء / الصرف</span>
+              <span>تسجيل سعر اليمن / الصرف</span>
             </button>
             <button
               type="button"
@@ -366,7 +366,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
         <div className="pt-3 border-t border-[#EFE9DC] dark:border-[#202027] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 text-xs">
             <p className="text-[#141416] dark:text-[#F4F2ED]">
-              سعر صرف الدولار المعتمد في صنعاء:{' '}
+              سعر صرف الدولار المعتمد في اليمن:{' '}
               <strong className="font-bold tabular-nums text-[#9A7418] dark:text-[#D4AF37]">
                 {sanaaFx !== null
                   ? `${formatNumeric(sanaaFx, 0)} ريال يمني / دولار`
@@ -378,8 +378,8 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
                 ? `مؤشر الصرف الدولي المرجعي (${formatNumeric(
                     intlFx,
                     2
-                  )} ر.ي) لا يُستخدم كبديل لسعر الصرف الميداني في صنعاء حفاظاً على الدقة.`
-                : 'يُميّز التطبيق بدقة بين سعر الصرف الميداني في صنعاء وسعر الصرف الدولي الرسمي.'}
+                  )} ر.ي) لا يُستخدم كبديل لسعر الصرف الميداني في اليمن حفاظاً على الدقة.`
+                : 'يُميّز التطبيق بدقة بين سعر الصرف الميداني في اليمن وسعر الصرف الدولي الرسمي.'}
             </p>
           </div>
 
@@ -402,7 +402,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
               {MANDATORY_SANAA_ESTIMATE_NOTICE}
             </p>
             <p className="leading-relaxed text-[#78350F] dark:text-[#FDE68A]/85">
-              عند عدم توفر أسعار محلية مؤكدة مسجلة من محلات الذهب في صنعاء، يعرض التطبيق قيمة الذهب الخام المحسوبة من الأونصة العالمية وسعر الصرف المحلي في صنعاء فقط، دون إضافة المصنعية أو هامش التاجر أو فروق العرض والطلب المحلي.
+              عند عدم توفر أسعار محلية مؤكدة مسجلة من محلات الذهب في اليمن، يعرض التطبيق قيمة الذهب الخام المحسوبة من الأونصة العالمية وسعر الصرف المحلي في اليمن فقط، دون إضافة المصنعية أو هامش التاجر أو فروق العرض والطلب المحلي.
             </p>
           </div>
         </div>
@@ -411,7 +411,7 @@ export const LocalGoldSanaaView: React.FC<LocalGoldSanaaViewProps> = ({
       {/* Featured Karats: 24, 21, 18 */}
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-[#9A7418] dark:text-[#D4AF37]">
-          العيارات الرئيسية في سوق صنعاء (24 · 21 · 18)
+          العيارات الرئيسية في اليمن (24 · 21 · 18)
         </h3>
         <div
           className={`grid gap-4 ${

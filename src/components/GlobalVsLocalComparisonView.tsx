@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import type { CachedMarketSnapshot } from '../services/localCacheStore';
+import type { SanaaDirectMarketPayload } from '../services/marketApiClient';
 import {
   KARAT_OPTIONS,
   SANAA_GAP_FACTORS,
@@ -22,6 +23,7 @@ import { OfflineStatusStrip } from './HomeStageTwoView';
 
 interface GlobalVsLocalComparisonViewProps {
   snapshot: CachedMarketSnapshot;
+  sanaaDirect?: SanaaDirectMarketPayload | null;
   compact: boolean;
   isSyncing: boolean;
   onRefreshLive: () => void;
@@ -33,6 +35,7 @@ export const GlobalVsLocalComparisonView: React.FC<
   GlobalVsLocalComparisonViewProps
 > = ({
   snapshot,
+  sanaaDirect = null,
   compact,
   isSyncing,
   onRefreshLive,
@@ -48,8 +51,8 @@ export const GlobalVsLocalComparisonView: React.FC<
   );
 
   const result = useMemo(
-    () => compareGlobalVsLocal(karatOption, snapshot),
-    [karatOption, snapshot]
+    () => compareGlobalVsLocal(karatOption, snapshot, sanaaDirect),
+    [karatOption, snapshot, sanaaDirect]
   );
 
   const gapBadge = {
@@ -91,10 +94,10 @@ export const GlobalVsLocalComparisonView: React.FC<
             </div>
             <div>
               <h2 className="text-base font-bold text-[#141416] dark:text-[#F4F2ED]">
-                مقارنة الذهب العالمي والمحلي (صنعاء)
+                مقارنة السعر العالمي الخام مع سوق صنعاء الفعلي
               </h2>
               <p className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-                تحليل دقيق للفارق بين السعر العالمي الخام وسعر البيع الفعلي في صنعاء وتوضيح أسباب الفجوة.
+                مقارنة مباشرة بين السعر العالمي الخام وأسعار صنعاء المجلوبة من المصادر المحلية مع إظهار مقدار ونسبة الفارق الحقيقي.
               </p>
             </div>
           </div>
@@ -115,7 +118,7 @@ export const GlobalVsLocalComparisonView: React.FC<
               className="px-3.5 py-2 text-xs font-medium rounded-xl border border-[#D8CEB8] dark:border-[#2A2A34] text-[#5D5A52] dark:text-[#A5A29B] hover:text-[#141416] dark:hover:text-[#F4F2ED] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>تحديث العالمي</span>
+              <span>تحديث العالمي وصنعاء</span>
             </button>
           </div>
         </div>
@@ -173,7 +176,7 @@ export const GlobalVsLocalComparisonView: React.FC<
 
           <div className="py-3 flex items-center justify-between gap-4">
             <span className="text-[#5D5A52] dark:text-[#A5A29B]">
-              سعر الصرف المحلي في صنعاء (USD/YER)
+              سعر الصرف المحلي في اليمن (USD/YER)
             </span>
             <span className="font-bold tabular-nums text-[#9A7418] dark:text-[#D4AF37]">
               {result.sanaaFxUsdToYer !== null
@@ -196,11 +199,11 @@ export const GlobalVsLocalComparisonView: React.FC<
           <div className="py-3 flex items-center justify-between gap-4">
             <div>
               <span className="text-[#5D5A52] dark:text-[#A5A29B]">
-                السعر المحلي الفعلي في صنعاء (عند توفره)
+                سعر البيع الفعلي في صنعاء (المصادر المباشرة)
               </span>
               {result.localSourceLabel && (
-                <p className="text-[11px] text-[#8C877C] dark:text-[#71717A]">
-                  {result.isActualLocalConfirmed ? 'مؤكد' : 'مسجل غير مؤكد'} ·{' '}
+                <p className="text-[11px] text-[#9A7418] dark:text-[#D4AF37]">
+                  {result.isActualLocalConfirmed ? 'مباشر من السوق' : 'مشتق من السوق'} ·{' '}
                   {result.localSourceLabel} ·{' '}
                   {formatArabicTimestamp(result.localUpdatedAtMillis)}
                 </p>
@@ -212,6 +215,17 @@ export const GlobalVsLocalComparisonView: React.FC<
                 : 'غير متوفر بعد'}
             </span>
           </div>
+
+          {result.actualLocalBuyYer !== null && (
+            <div className="py-3 flex items-center justify-between gap-4">
+              <span className="text-[#5D5A52] dark:text-[#A5A29B]">
+                سعر الشراء الفعلي في صنعاء
+              </span>
+              <span className="font-bold tabular-nums text-[#141416] dark:text-[#F4F2ED]">
+                {formatNumeric(result.actualLocalBuyYer, 0)} ر.ي
+              </span>
+            </div>
+          )}
 
           <div className="py-3 flex items-center justify-between gap-4">
             <span className="text-[#5D5A52] dark:text-[#A5A29B]">
@@ -258,7 +272,7 @@ export const GlobalVsLocalComparisonView: React.FC<
       {/* 6 Factors Explaining the Gap Between Global & Sana'a Local Gold */}
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-[#141416] dark:text-[#F4F2ED]">
-          أسباب الفرق بين سعر الذهب العالمي وسوق صنعاء المحلي
+          أسباب الفرق بين سعر الذهب العالمي وسوق اليمن المحلي
         </h3>
         <div
           className={`grid gap-4 ${

@@ -1875,6 +1875,625 @@ async function createAppServer() {
     }
   });
 
+  // Independent «صنعاء» Direct Local Market Sources Monitor (Public Yemeni HTML + RSS)
+  function normalizeArabicDigitsServer(input: string): string {
+    const map: Record<string, string> = {
+      '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
+      '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+      '٬': ',', '٫': '.',
+    };
+    return input.replace(/[٠-٩٬٫]/g, (ch) => map[ch] ?? ch);
+  }
+
+  function extractNumbersServer(raw: string): number[] {
+    const normalized = normalizeArabicDigitsServer(raw);
+    const matches = normalized.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g) ?? [];
+    return matches
+      .map((m) => Number(m.replace(/,/g, '')))
+      .filter((n) => Number.isFinite(n));
+  }
+
+  function stripHtmlTags(html: string): string {
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function detectKaratServer(text: string): number | null {
+    const normalized = normalizeArabicDigitsServer(text).toLowerCase();
+    for (const k of [24, 22, 21, 18, 14, 12]) {
+      const patterns = [
+        new RegExp(`\\b${k}k\\b`),
+        new RegExp(`\\b${k}\\s*karat`),
+        new RegExp(`عيار\\s*${k}\\b`),
+        new RegExp(`ذهب\\s*${k}\\b`),
+      ];
+      if (patterns.some((re) => re.test(normalized))) {
+        return k;
+      }
+    }
+    return null;
+  }
+
+  async function fetchHtmlWithTimeout(url: string): Promise<string> {
+    const res = await fetch(url, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'ar,en-US;q=0.9,en;q=0.8',
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+      },
+      signal: AbortSignal.timeout(7500),
+    });
+    if (!res.ok) throw new Error(`HTTP_${res.status}`);
+    return res.text();
+  }
+
+  function decodeHtmlEntitiesServer(input: string): string {
+    return input
+      .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      })
+      .replace(/&#(\d+);/g, (_m, dec) => {
+        const code = parseInt(dec, 10);
+        return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+      })
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/[\u200E\u200F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function extractMetaContent(html: string, attrName: 'property' | 'name', attrVal: string): string {
+    const escaped = attrVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re1 = new RegExp(
+      `<meta[^>]+${attrName}=["']${escaped}["'][^>]+content=["']([^"']*)["']`,
+      'i'
+    );
+    const re2 = new RegExp(
+      `<meta[^>]+content=["']([^"']*)["'][^>]+${attrName}=["']${escaped}["']`,
+      'i'
+    );
+    const raw = html.match(re1)?.[1] ?? html.match(re2)?.[1] ?? '';
+    return decodeHtmlEntitiesServer(raw);
+  }
+
+  app.get('/api/market/sanaa-direct', async (req: Request, res: Response) => {
+    const now = Date.now();
+    const boqashUrl = 'https://boqash.com/prices-gold/';
+    const whatsappUrl = 'https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33';
+
+    const rawOunce = Number(req.query.globalOunceUsd);
+    const rawFallbackFx = Number(req.query.fallbackSavedFx);
+    const globalOunceUsd = Number.isFinite(rawOunce) && rawOunce > 0 ? rawOunce : null;
+    const fallbackSavedFx = Number.isFinite(rawFallbackFx) && rawFallbackFx > 0 ? rawFallbackFx : null;
+
+    type OriginCode = 'DIRECT_LOCAL_SOURCE' | 'ESTIMATED_COMPUTED' | 'CACHED_OFFLINE' | 'UNAVAILABLE';
+
+    interface FxReading {
+      pairCode: string;
+      labelAr: string;
+      buyYer: number | null;
+      sellYer: number | null;
+      sourceNameAr: string;
+      sourceUrl: string | null;
+      origin: OriginCode;
+      updatedAtMillis: number | null;
+    }
+
+    interface KaratReading {
+      karat: number;
+      labelAr: string;
+      buyYer: number | null;
+      sellYer: number | null;
+      spotYer: number | null;
+      sourceNameAr: string;
+      sourceUrl: string | null;
+      origin: OriginCode;
+      updatedAtMillis: number | null;
+    }
+
+    interface CoinReading {
+      titleAr: string;
+      buyYer: number | null;
+      sellYer: number | null;
+      sourceNameAr: string;
+      sourceUrl: string | null;
+      origin: OriginCode;
+      updatedAtMillis: number | null;
+    }
+
+    interface BulletinItem {
+      titleAr: string;
+      snippetAr: string;
+      sourceNameAr: string;
+      sourceUrl: string | null;
+      publishedTimeAr: string | null;
+      fetchedAtMillis: number;
+    }
+
+    interface SourceStatus {
+      sourceNameAr: string;
+      sourceUrl: string;
+      categoryAr: string;
+      reached: boolean;
+      extractedSummaryAr: string;
+      checkedAtMillis: number;
+    }
+
+    let usdReading: FxReading | null = null;
+    let sarReading: FxReading | null = null;
+    let goldPoundReading: CoinReading | null = null;
+    const directKarats = new Map<number, KaratReading>();
+    const bulletins: BulletinItem[] = [];
+    const statuses: SourceStatus[] = [];
+
+    const [boqashFetch, waFetch] = await Promise.all([
+      fetchHtmlWithTimeout(boqashUrl)
+        .then((html) => ({ ok: true as const, html }))
+        .catch(() => ({ ok: false as const, html: '' })),
+      fetch(whatsappUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+          'Accept-Language': 'ar-YE,ar;q=0.9,en-US;q=0.8,en;q=0.7',
+          'User-Agent':
+            'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'none',
+          'Upgrade-Insecure-Requests': '1',
+        },
+        signal: AbortSignal.timeout(8500),
+      })
+        .then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP_${r.status}`);
+          return { ok: true as const, html: await r.text() };
+        })
+        .catch(() => ({ ok: false as const, html: '' })),
+    ]);
+
+    // ------------------------------------------------------------------
+    // Source 1: https://boqash.com/prices-gold/
+    // ------------------------------------------------------------------
+    let boqashLatestDate = '';
+    const boqashExtractedNotes: string[] = [];
+
+    if (boqashFetch.ok) {
+      let boqashHistoryCount = 0;
+      const trMatches = boqashFetch.html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) ?? [];
+
+      for (const trHtml of trMatches) {
+        const tdMatches = trHtml.match(/<td\b[^>]*>[\s\S]*?<\/td>/gi) ?? [];
+        if (tdMatches.length < 4) continue;
+
+        const attrCity = decodeHtmlEntitiesServer(trHtml.match(/data-city=["']([^"']*)["']/i)?.[1] ?? '');
+        const attrType = decodeHtmlEntitiesServer(trHtml.match(/data-type=["']([^"']*)["']/i)?.[1] ?? '');
+
+        const cellType = normalizeArabicDigitsServer(decodeHtmlEntitiesServer(stripHtmlTags(tdMatches[0] ?? '')));
+        const cellCity = normalizeArabicDigitsServer(decodeHtmlEntitiesServer(stripHtmlTags(tdMatches[1] ?? '')));
+        const cityText = attrCity || cellCity;
+        const typeText = attrType || cellType;
+
+        const isSanaa = cityText.includes('صنعاء') || cityText.toLowerCase().includes('sanaa');
+        if (!isSanaa) continue;
+
+        const buyCellText = normalizeArabicDigitsServer(decodeHtmlEntitiesServer(stripHtmlTags(tdMatches[2] ?? '')));
+        const sellCellText = normalizeArabicDigitsServer(decodeHtmlEntitiesServer(stripHtmlTags(tdMatches[3] ?? '')));
+        const dateText =
+          tdMatches.length >= 5
+            ? normalizeArabicDigitsServer(decodeHtmlEntitiesServer(stripHtmlTags(tdMatches[4] ?? '')))
+            : '';
+
+        const buyVal = extractNumbersServer(buyCellText).find((n) => n >= 10000) ?? null;
+        const sellVal = extractNumbersServer(sellCellText).find((n) => n >= 10000) ?? null;
+        if (buyVal === null && sellVal === null) continue;
+
+        if (!boqashLatestDate && dateText) {
+          boqashLatestDate = dateText;
+        }
+
+        const sourceTag = dateText ? `boqash.com · نشرة ${dateText}` : 'boqash.com';
+        const isGoldPound = typeText.includes('جنيه');
+
+        if (isGoldPound) {
+          const validBuy = buyVal !== null && buyVal >= 200000 && buyVal <= 950000 ? buyVal : null;
+          const validSell = sellVal !== null && sellVal >= 200000 && sellVal <= 950000 ? sellVal : null;
+          if ((validBuy !== null || validSell !== null) && !goldPoundReading) {
+            goldPoundReading = {
+              titleAr: 'الجنيه الذهب – صنعاء',
+              buyYer: validBuy,
+              sellYer: validSell,
+              sourceNameAr: sourceTag,
+              sourceUrl: boqashUrl,
+              origin: 'DIRECT_LOCAL_SOURCE',
+              updatedAtMillis: now,
+            };
+            const buyStr = validBuy !== null ? validBuy.toLocaleString('en-US') : '—';
+            const sellStr = validSell !== null ? validSell.toLocaleString('en-US') : '—';
+            boqashExtractedNotes.push(`الجنيه الذهب (شراء ${buyStr} / بيع ${sellStr} ر.ي)`);
+          }
+        } else {
+          const matchedKarat = detectKaratServer(typeText.toLowerCase());
+          if (matchedKarat !== null) {
+            const validBuy = buyVal !== null && buyVal >= 15000 && buyVal <= 180000 ? buyVal : null;
+            const validSell = sellVal !== null && sellVal >= 15000 && sellVal <= 180000 ? sellVal : null;
+            if ((validBuy !== null || validSell !== null) && !directKarats.has(matchedKarat)) {
+              directKarats.set(matchedKarat, {
+                karat: matchedKarat,
+                labelAr: `عيار ${matchedKarat} – صنعاء`,
+                buyYer: validBuy,
+                sellYer: validSell,
+                spotYer: validSell ?? validBuy,
+                sourceNameAr: sourceTag,
+                sourceUrl: boqashUrl,
+                origin: 'DIRECT_LOCAL_SOURCE',
+                updatedAtMillis: now,
+              });
+              const buyStr = validBuy !== null ? validBuy.toLocaleString('en-US') : '—';
+              const sellStr = validSell !== null ? validSell.toLocaleString('en-US') : '—';
+              boqashExtractedNotes.push(`عيار ${matchedKarat} (شراء ${buyStr} / بيع ${sellStr} ر.ي)`);
+            }
+          }
+        }
+
+        if (boqashHistoryCount < 6) {
+          const buyStr = buyVal !== null ? buyVal.toLocaleString('en-US') : '—';
+          const sellStr = sellVal !== null ? sellVal.toLocaleString('en-US') : '—';
+          const displayType = isGoldPound ? 'الجنيه الذهب' : typeText;
+          bulletins.push({
+            titleAr: `صنعاء · ${displayType}${dateText ? ` (${dateText})` : ''}`,
+            snippetAr: `الشراء: ${buyStr} ريال يمني · البيع: ${sellStr} ريال يمني`,
+            sourceNameAr: 'boqash.com',
+            sourceUrl: boqashUrl,
+            publishedTimeAr: dateText || null,
+            fetchedAtMillis: now,
+          });
+          boqashHistoryCount++;
+        }
+      }
+
+      statuses.push({
+        sourceNameAr: 'boqash.com',
+        sourceUrl: boqashUrl,
+        categoryAr: 'أسعار الذهب في صنعاء',
+        reached: true,
+        extractedSummaryAr:
+          boqashExtractedNotes.length > 0
+            ? `تم الاستخراج مباشرة: ${Array.from(new Set(boqashExtractedNotes)).join(' · ')}${
+                boqashLatestDate ? ` · تاريخ النشرة: ${boqashLatestDate}` : ''
+              }`
+            : 'تم الوصول إلى boqash.com ولم تتضمن الصفحة صفوفاً صريحة لأسعار صنعاء حالياً.',
+        checkedAtMillis: now,
+      });
+    } else {
+      statuses.push({
+        sourceNameAr: 'boqash.com',
+        sourceUrl: boqashUrl,
+        categoryAr: 'أسعار الذهب في صنعاء',
+        reached: false,
+        extractedSummaryAr: 'تعذر الاتصال بموقع boqash.com حالياً أو انتهت مهلة الاستجابة.',
+        checkedAtMillis: now,
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // Source 2: https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33
+    // ------------------------------------------------------------------
+    let waChannelName = 'قناة واتساب – سوق صنعاء';
+    const waExtractedNotes: string[] = [];
+
+    if (waFetch.ok) {
+      const ogTitle = extractMetaContent(waFetch.html, 'property', 'og:title');
+      const rawPageTitle = decodeHtmlEntitiesServer(
+        stripHtmlTags(waFetch.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '')
+      );
+      const ogDesc = extractMetaContent(waFetch.html, 'property', 'og:description');
+      const metaDesc = extractMetaContent(waFetch.html, 'name', 'description');
+
+      const cleanedTitle = (
+        ogTitle ||
+        rawPageTitle.replace(/-?\s*قناة على واتساب/g, '').replace(/WhatsApp Channel/gi, '')
+      ).trim();
+
+      if (cleanedTitle) {
+        waChannelName = `قناة واتساب (${cleanedTitle})`;
+      }
+
+      const candidateLines: string[] = [];
+      if (ogDesc) candidateLines.push(ogDesc);
+      if (metaDesc && metaDesc !== ogDesc) candidateLines.push(metaDesc);
+
+      // Extract any JSON-LD text if present
+      const ldMatches =
+        waFetch.html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
+      for (const ldTag of ldMatches) {
+        const inner = ldTag.replace(/^<script[^>]*>|<\/script>$/gi, '').trim();
+        try {
+          const parsed = JSON.parse(inner) as Record<string, unknown>;
+          for (const key of ['headline', 'description', 'text', 'articleBody']) {
+            if (typeof parsed[key] === 'string' && parsed[key].trim()) {
+              candidateLines.push(decodeHtmlEntitiesServer(parsed[key] as string));
+            }
+          }
+        } catch {
+          // Ignore invalid JSON-LD
+        }
+      }
+
+      // Inspect visible body text (strip scripts & styles)
+      const bodyVisible = waFetch.html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+        .replace(/<\/(p|div|li|h[1-6]|br)>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ');
+      for (const rawLine of bodyVisible.split('\n')) {
+        const cleaned = normalizeArabicDigitsServer(decodeHtmlEntitiesServer(rawLine));
+        if (cleaned.length >= 6 && cleaned.length <= 400) {
+          candidateLines.push(cleaned);
+        }
+      }
+
+      for (const rawLine of Array.from(new Set(candidateLines))) {
+        const segments = rawLine.split(/[\n•|—]/);
+        for (const seg of segments) {
+          const line = normalizeArabicDigitsServer(seg).trim();
+          if (line.length < 4 || line.length > 320) continue;
+          const lineLower = line.toLowerCase();
+
+          if ((line.includes('جنيه') && line.includes('ذهب')) || line.includes('الجنيه الذهب')) {
+            const nums = extractNumbersServer(line).filter((n) => n >= 200000 && n <= 950000);
+            if (nums.length > 0) {
+              const buy = nums.length >= 2 ? Math.min(nums[0], nums[1]) : null;
+              const sell = nums.length >= 2 ? Math.max(nums[0], nums[1]) : nums[0];
+              if (!goldPoundReading) {
+                goldPoundReading = {
+                  titleAr: 'الجنيه الذهب – صنعاء',
+                  buyYer: buy,
+                  sellYer: sell,
+                  sourceNameAr: `${waChannelName} · whatsapp.com`,
+                  sourceUrl: whatsappUrl,
+                  origin: 'DIRECT_LOCAL_SOURCE',
+                  updatedAtMillis: now,
+                };
+              }
+              waExtractedNotes.push('الجنيه الذهب');
+            }
+          }
+
+          const matchedKarat = detectKaratServer(lineLower);
+          if (matchedKarat !== null) {
+            const nums = extractNumbersServer(line).filter((n) => n >= 15000 && n <= 180000);
+            if (nums.length > 0) {
+              const buy = nums.length >= 2 ? Math.min(nums[0], nums[1]) : null;
+              const sell = nums.length >= 2 ? Math.max(nums[0], nums[1]) : nums[0];
+              if (!directKarats.has(matchedKarat)) {
+                directKarats.set(matchedKarat, {
+                  karat: matchedKarat,
+                  labelAr: `عيار ${matchedKarat} – صنعاء`,
+                  buyYer: buy,
+                  sellYer: sell,
+                  spotYer: sell,
+                  sourceNameAr: `${waChannelName} · whatsapp.com`,
+                  sourceUrl: whatsappUrl,
+                  origin: 'DIRECT_LOCAL_SOURCE',
+                  updatedAtMillis: now,
+                });
+              }
+              waExtractedNotes.push(`عيار ${matchedKarat}`);
+            }
+          }
+
+          if (!usdReading && (line.includes('دولار') || lineLower.includes('usd'))) {
+            const nums = extractNumbersServer(line).filter((n) => n >= 480 && n <= 650);
+            if (nums.length > 0) {
+              const buy = nums.length >= 2 ? Math.min(nums[0], nums[1]) : null;
+              const sell = nums.length >= 2 ? Math.max(nums[0], nums[1]) : nums[0];
+              usdReading = {
+                pairCode: 'USD/YER',
+                labelAr: 'الدولار الأمريكي – صنعاء (USD/YER)',
+                buyYer: buy,
+                sellYer: sell,
+                sourceNameAr: `${waChannelName} · whatsapp.com`,
+                sourceUrl: whatsappUrl,
+                origin: 'DIRECT_LOCAL_SOURCE',
+                updatedAtMillis: now,
+              };
+              waExtractedNotes.push('سعر الدولار');
+            }
+          }
+
+          if (!sarReading && (line.includes('سعودي') || lineLower.includes('sar'))) {
+            const nums = extractNumbersServer(line).filter((n) => n >= 125 && n <= 175);
+            if (nums.length > 0) {
+              const buy = nums.length >= 2 ? Math.min(nums[0], nums[1]) : null;
+              const sell = nums.length >= 2 ? Math.max(nums[0], nums[1]) : nums[0];
+              sarReading = {
+                pairCode: 'SAR/YER',
+                labelAr: 'الريال السعودي – صنعاء (SAR/YER)',
+                buyYer: buy,
+                sellYer: sell,
+                sourceNameAr: `${waChannelName} · whatsapp.com`,
+                sourceUrl: whatsappUrl,
+                origin: 'DIRECT_LOCAL_SOURCE',
+                updatedAtMillis: now,
+              };
+              waExtractedNotes.push('سعر السعودي');
+            }
+          }
+        }
+      }
+
+      const cleanDesc = (ogDesc || metaDesc).trim();
+      if (cleanDesc || cleanedTitle) {
+        bulletins.unshift({
+          titleAr: cleanedTitle ? `قناة واتساب: ${cleanedTitle}` : 'قناة واتساب – سوق صنعاء',
+          snippetAr:
+            waExtractedNotes.length > 0
+              ? `تم استخراج قراءات مباشرة من القناة: ${Array.from(new Set(waExtractedNotes)).join('، ')}. ${cleanDesc}`.slice(
+                  0,
+                  260
+                )
+              : (
+                  cleanDesc ||
+                  'تم الوصول لصفحة المعاينة العامة للقناة، ولم تُعرض منشورات الأسعار النصية مباشرة بسبب قيود واتساب ويب.'
+                ).slice(0, 260),
+          sourceNameAr: `${waChannelName} · whatsapp.com`,
+          sourceUrl: whatsappUrl,
+          publishedTimeAr: null,
+          fetchedAtMillis: now,
+        });
+      }
+
+      statuses.push({
+        sourceNameAr: `${waChannelName} · whatsapp.com`,
+        sourceUrl: whatsappUrl,
+        categoryAr: 'قناة واتساب – صنعاء',
+        reached: true,
+        extractedSummaryAr:
+          waExtractedNotes.length > 0
+            ? `تم استخراج أسعار مباشرة من القناة: ${Array.from(new Set(waExtractedNotes)).join('، ')}`
+            : `تعذر استخراج أسعار مباشرة من رابط القناة حالياً بسبب قيود صفحة المعاينة العامة في واتساب (تم رصد تعريف القناة فقط: ${
+                cleanedTitle || 'قناة واتساب'
+              }). يعتمد العرض تلقائياً على بيانات boqash.com أو آخر بيانات محفوظة محلياً.`,
+        checkedAtMillis: now,
+      });
+    } else {
+      statuses.push({
+        sourceNameAr: 'قناة واتساب – سوق صنعاء (whatsapp.com)',
+        sourceUrl: whatsappUrl,
+        categoryAr: 'قناة واتساب – صنعاء',
+        reached: false,
+        extractedSummaryAr:
+          'تعذر استخراج أسعار مباشرة من رابط القناة حالياً (تعذر الاتصال بصفحة القناة). يعتمد العرض تلقائياً على بيانات boqash.com أو آخر بيانات محفوظة محلياً.',
+        checkedAtMillis: now,
+      });
+    }
+
+    if (!boqashFetch.ok && !waFetch.ok) {
+      res.status(503).json({
+        error:
+          'تعذر الاتصال بموقع boqash.com ورابط قناة واتساب حالياً. يعرض التطبيق آخر بيانات محفوظة محلياً.',
+      });
+      return;
+    }
+
+    const fxReadings: FxReading[] = [];
+    if (usdReading) fxReadings.push(usdReading);
+    if (sarReading) fxReadings.push(sarReading);
+
+    const direct21 = directKarats.get(21) ?? null;
+    const effectiveFx = usdReading?.sellYer ?? usdReading?.buyYer ?? fallbackSavedFx;
+
+    const karatReadings: KaratReading[] = [24, 22, 21, 18, 14, 12].map((k) => {
+      const direct = directKarats.get(k);
+      if (direct) return direct;
+
+      if (direct21 && (direct21.buyYer !== null || direct21.sellYer !== null || direct21.spotYer !== null)) {
+        const factor = k / 21;
+        const estBuy = direct21.buyYer !== null ? direct21.buyYer * factor : null;
+        const estSell = direct21.sellYer !== null ? direct21.sellYer * factor : null;
+        const estSpot = estSell ?? estBuy ?? (direct21.spotYer !== null ? direct21.spotYer * factor : null);
+        return {
+          karat: k,
+          labelAr: `عيار ${k} – صنعاء`,
+          buyYer: estBuy,
+          sellYer: estSell,
+          spotYer: estSpot,
+          sourceNameAr: 'محسوب تقديرياً من عيار 21 المنشور في boqash.com',
+          sourceUrl: boqashUrl,
+          origin: 'ESTIMATED_COMPUTED' as const,
+          updatedAtMillis: now,
+        };
+      }
+
+      if (globalOunceUsd && effectiveFx) {
+        const gramUsd = (globalOunceUsd / TROY_OUNCE_GRAMS) * (k / 24);
+        const computedYer = gramUsd * effectiveFx;
+        return {
+          karat: k,
+          labelAr: `عيار ${k} – صنعاء`,
+          buyYer: null,
+          sellYer: null,
+          spotYer: computedYer,
+          sourceNameAr: 'محسوب تقديرياً من الأونصة العالمية × سعر الصرف المحفوظ',
+          sourceUrl: null,
+          origin: 'ESTIMATED_COMPUTED' as const,
+          updatedAtMillis: now,
+        };
+      }
+
+      return {
+        karat: k,
+        labelAr: `عيار ${k} – صنعاء`,
+        buyYer: null,
+        sellYer: null,
+        spotYer: null,
+        sourceNameAr: 'غير متوفر حالياً من مصدر مؤكد',
+        sourceUrl: null,
+        origin: 'UNAVAILABLE' as const,
+        updatedAtMillis: now,
+      };
+    });
+
+    const primarySourceNameAr =
+      boqashExtractedNotes.length > 0 && waExtractedNotes.length > 0
+        ? `boqash.com + ${waChannelName}`
+        : boqashExtractedNotes.length > 0
+        ? boqashLatestDate
+          ? `boqash.com (نشرة ${boqashLatestDate})`
+          : 'boqash.com'
+        : waExtractedNotes.length > 0
+        ? `${waChannelName} · whatsapp.com`
+        : boqashFetch.ok
+        ? 'boqash.com'
+        : `${waChannelName} · whatsapp.com`;
+
+    const overallStatusAr =
+      boqashExtractedNotes.length > 0 && waExtractedNotes.length > 0
+        ? `تم الجلب التلقائي بنجاح من boqash.com وقناة واتساب (${waChannelName})`
+        : boqashExtractedNotes.length > 0
+        ? 'تم استخراج أسعار صنعاء مباشرة من boqash.com · تعذر استخراج أسعار صريحة من رابط قناة واتساب حالياً'
+        : waExtractedNotes.length > 0
+        ? `تم استخراج أسعار صنعاء مباشرة من ${waChannelName}`
+        : 'تم فحص المصدرين ولم تتوفر أسعار مباشرة صريحة حالياً — لا تُختلق أي أرقام';
+
+    const seenKeys = new Set<string>();
+    const uniqueBulletins = bulletins.filter((b) => {
+      const key = `${b.titleAr}|${b.snippetAr}`;
+      if (seenKeys.has(key)) return false;
+      seenKeys.add(key);
+      return true;
+    });
+
+    res.json({
+      fetchedAtMillis: now,
+      overallStatusAr,
+      primarySourceNameAr,
+      fxReadings,
+      karatReadings,
+      coinReadings: goldPoundReading ? [goldPoundReading] : [],
+      bulletins: uniqueBulletins.slice(0, 10),
+      sourceStatuses: statuses,
+    });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

@@ -503,21 +503,21 @@ object SmartAnalysisEngine {
                 conflictFactor = 1.0,
                 dataQuality = 0.0,
                 isOfflineOrStale = true,
-                insufficientMessageAr = "يرجى تحديث السعر العالمي وتحديد سعر الدولار في صنعاء (YER) لحساب احتمالات الارتفاع والانخفاض ونسب الشراء والبيع لسوق صنعاء."
+                insufficientMessageAr = "يرجى تحديث السعر العالمي وتحديد سعر الدولار في اليمن (YER) لحساب احتمالات الارتفاع والانخفاض ونسب الشراء والبيع لسوق اليمن."
             )
             return SanaaLocalForecastReport(
                 available = false,
-                outcomeLabelAr = "بانتظار سعر الدولار لصنعاء",
+                outcomeLabelAr = "بانتظار سعر الدولار في اليمن",
                 direction = MarketDirection.UNCLEAR,
                 confidencePercent = 0,
                 timeframeLabelAr = "${horizon.labelAr} · ${horizon.hintAr}",
                 factors = emptyList(),
                 reasonsAr = listOf(
-                    "يلزم توفر السعر العالمي للأونصة (XAU/USD) وسعر صرف الدولار في صنعاء (YER) لحساب التوقع المحلي دون اختلاق أي أرقام."
+                    "يلزم توفر السعر العالمي للأونصة (XAU/USD) وسعر صرف الدولار في اليمن (YER) لحساب التوقع المحلي دون اختلاق أي أرقام."
                 ),
                 karatRanges = emptyList(),
-                alternativeScenarioAr = "حدّد سعر صرف الدولار في صنعاء من صفحة «صنعاء» أو «المزيد» لتفعيل التوقع المحلي فوراً.",
-                missingNoticeAr = "يرجى تحديد سعر الدولار في صنعاء أولاً.",
+                alternativeScenarioAr = "حدّد سعر صرف الدولار في اليمن من صفحة «اليمن» أو «المزيد» لتفعيل التوقع المحلي فوراً.",
+                missingNoticeAr = "يرجى تحديد سعر الدولار في اليمن أولاً.",
                 disclaimerAr = PROBABILISTIC_DISCLAIMER_AR,
                 practicalOutlook = missingOutlook
             )
@@ -561,7 +561,7 @@ object SmartAnalysisEngine {
 
         val factors = listOf(
             SanaaFactorRow("1. السعر العالمي للأونصة", fmtUsd(globalOunce), globalReport?.forecastType?.labelAr ?: "مرجعي", globalDir),
-            SanaaFactorRow("2. سعر الدولار في صنعاء", fmtYer(fxRate), if (sanaaFx.isConfirmed) "صرف مؤكد" else "صرف مرجعي", MarketDirection.NEUTRAL),
+            SanaaFactorRow("2. سعر الدولار في اليمن", fmtYer(fxRate), if (sanaaFx.isConfirmed) "صرف مؤكد" else "صرف مرجعي", MarketDirection.NEUTRAL),
             SanaaFactorRow("3. السعر المحلي (عيار 21)", fmtYer(local21?.sellPrice ?: local21?.spotPrice ?: (gram24Raw * 21.0 / 24.0)), if (isLocal21Confirmed) "مؤكد من السوق" else "محسوب تقديرياً", if (isLocal21Confirmed) MarketDirection.NEUTRAL else MarketDirection.UNCLEAR),
             SanaaFactorRow("4. تغير سعر الصرف", fxChangePct?.let { String.format(Locale.US, "%+.2f%%", it) } ?: "مستقر", "تأثير مباشر على التسعير بالريال", fxDir),
             SanaaFactorRow("5. العرض والطلب المحلي", supplyDemand.labelAr, "يؤثر على هامش التسعير المحلي", if (demandBias > 0) MarketDirection.BULLISH else if (demandBias < 0) MarketDirection.BEARISH else MarketDirection.NEUTRAL),
@@ -613,13 +613,13 @@ object SmartAnalysisEngine {
             timeframeLabelAr = "${horizon.labelAr} · ${horizon.hintAr}",
             factors = factors,
             reasonsAr = listOf(
-                "الأونصة العالمية عند ${fmtUsd(globalOunce)} وسعر صرف صنعاء عند ${fmtYer(fxRate)}.",
+                "الأونصة العالمية عند ${fmtUsd(globalOunce)} وسعر صرف اليمن عند ${fmtYer(fxRate)}.",
                 "النطاق المتوقع لعيار 21 الخام يتراوح بين ${fmtYer(k21.minYer)} و${fmtYer(k21.maxYer)} (تقديري وليس سعراً مؤكداً من محلات الذهب).",
                 "العرض والطلب (${supplyDemand.labelAr}) والظروف الاقتصادية (${economicState.labelAr}) أُدرجت ضمن التقييم."
             ),
             karatRanges = ranges,
-            alternativeScenarioAr = "السيناريو البديل لصنعاء: أي تغير مفاجئ في سعر الصرف بأكثر من 1% أو انعكاس للأونصة العالمية سيُخرج عيار 21 من النطاق ${fmtYer(k21.minYer)} – ${fmtYer(k21.maxYer)}.",
-            missingNoticeAr = if (!isLocal21Confirmed) "تنبيه: الأسعار المحلية المعروضة تقديرية ومحسوبة من السعر العالمي وسعر صرف صنعاء، وليست سعراً مؤكداً من محلات الذهب." else null,
+            alternativeScenarioAr = "السيناريو البديل في اليمن: أي تغير مفاجئ في سعر الصرف بأكثر من 1% أو انعكاس للأونصة العالمية سيُخرج عيار 21 من النطاق ${fmtYer(k21.minYer)} – ${fmtYer(k21.maxYer)}.",
+            missingNoticeAr = if (!isLocal21Confirmed) "تنبيه: الأسعار المحلية المعروضة تقديرية ومحسوبة من السعر العالمي وسعر صرف اليمن، وليست سعراً مؤكداً من محلات الذهب." else null,
             disclaimerAr = PROBABILISTIC_DISCLAIMER_AR,
             practicalOutlook = localPracticalOutlook
         )

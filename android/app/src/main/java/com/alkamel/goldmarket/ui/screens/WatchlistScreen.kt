@@ -56,9 +56,9 @@ private val WATCHLIST_CATALOG = listOf(
     WatchlistCatalogEntry("GC=F", "الذهب العالمي (XAU/USD)", "GLOBAL", true),
     WatchlistCatalogEntry("SI=F", "الفضة العالمية (XAG/USD)", "GLOBAL", true),
     WatchlistCatalogEntry("DX-Y.NYB", "مؤشر الدولار الأمريكي (DXY)", "FX", true),
-    WatchlistCatalogEntry("SANAA_K21", "ذهب عيار 21 – صنعاء (YER)", "LOCAL_SANAA", false),
-    WatchlistCatalogEntry("SANAA_K24", "ذهب عيار 24 – صنعاء (YER)", "LOCAL_SANAA", false),
-    WatchlistCatalogEntry("USD_YER", "صرف الدولار – صنعاء (USD/YER)", "FX", false),
+    WatchlistCatalogEntry("SANAA_K21", "ذهب عيار 21 – اليمن (YER)", "LOCAL_SANAA", false),
+    WatchlistCatalogEntry("SANAA_K24", "ذهب عيار 24 – اليمن (YER)", "LOCAL_SANAA", false),
+    WatchlistCatalogEntry("USD_YER", "صرف الدولار – اليمن (USD/YER)", "FX", false),
     WatchlistCatalogEntry("^TNX", "عائد السندات الأمريكية 10 سنوات", "GLOBAL", true),
     WatchlistCatalogEntry("PL=F", "البلاتين العالمي (XPT/USD)", "GLOBAL", true),
     WatchlistCatalogEntry("CL=F", "النفط الخام الأمريكي (WTI)", "GLOBAL", true),
@@ -126,7 +126,7 @@ fun WatchlistScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "تابع الذهب، الفضة، مؤشر الدولار، وعيارات صنعاء والعملات والسلع مع إعادة الترتيب والرسوم المصغرة وربط التنبيهات.",
+                    text = "تابع الذهب، الفضة، مؤشر الدولار، وعيارات اليمن والعملات والسلع مع إعادة الترتيب والرسوم المصغرة وربط التنبيهات.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -187,7 +187,7 @@ fun WatchlistScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.titleAr, fontWeight = FontWeight.Bold)
+                                    Text(item.titleAr.replace("صنعاء", "اليمن"), fontWeight = FontWeight.Bold)
                                     Text(
                                         text = if (linkedAlerts > 0) "$linkedAlerts تنبيه مرتبط" else item.marketType,
                                         style = MaterialTheme.typography.labelSmall,

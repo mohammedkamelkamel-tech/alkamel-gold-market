@@ -11,6 +11,8 @@ import com.alkamel.goldmarket.data.network.NetworkMonitor
 import com.alkamel.goldmarket.data.remote.GoldMarketProvider
 import com.alkamel.goldmarket.data.remote.GoldWebScraperRepository
 import com.alkamel.goldmarket.data.remote.MarketRemoteDataSource
+import com.alkamel.goldmarket.data.remote.SanaaDirectMarketSnapshot
+import com.alkamel.goldmarket.data.remote.SanaaDirectSnapshotCodec
 import com.alkamel.goldmarket.domain.BacktestAndAccuracyEngine
 import com.alkamel.goldmarket.domain.ForecastMeta
 import com.alkamel.goldmarket.domain.ForecastNotesCodec
@@ -24,6 +26,7 @@ object AssetKeys {
     const val GLOBAL_XAU_USD = "XAU_USD"
     const val FX_USD_YER = "USD_YER"
     const val FX_USD_YER_INTERNATIONAL = "USD_YER_INTL"
+    const val SANAA_GOLD_POUND = "SANAA_GOLD_POUND"
     fun localSanaaKarat(karat: Int): String = "SANAA_K$karat"
 }
 
@@ -58,7 +61,10 @@ data class CachedMarketSnapshot(
     val selectedProvider: GoldMarketProvider = GoldMarketProvider.AUTO,
     val isSyncing: Boolean = false,
     val lastNetworkError: String? = null,
-    val isManualSanaaFxActive: Boolean = false
+    val isManualSanaaFxActive: Boolean = false,
+    val sanaaDirectSnapshot: SanaaDirectMarketSnapshot? = null,
+    val isSyncingSanaaDirect: Boolean = false,
+    val lastSanaaDirectError: String? = null
 ) {
     val isEffectivelyOffline: Boolean
         get() = !isDeviceOnline || manualOfflineMode
@@ -81,12 +87,15 @@ class OfflineCacheRepository(
         private const val SETTING_GOLD_PROVIDER = "selected_gold_provider"
         const val SETTING_MANUAL_SANAA_FX_ENABLED = "manual_sanaa_fx_enabled"
         const val SETTING_MANUAL_SANAA_FX_RATE = "manual_sanaa_fx_rate"
+        const val SETTING_SANAA_DIRECT_SNAPSHOT_JSON = "sanaa_direct_snapshot_json"
         private const val TROY_OUNCE_GRAMS = 31.1034768
         private val SANAA_KARATS = listOf(24, 22, 21, 18, 14, 12)
+        const val AUTO_REFRESH_INTERVAL_MILLIS = 15 * 60 * 1000L // 15 minutes smart auto-refresh
         private const val STALE_THRESHOLD_MILLIS = 30 * 60 * 1000L // 30 minutes
     }
 
     private val syncStateFlow = MutableStateFlow(Pair(false, null as String?))
+    private val sanaaDirectSyncFlow = MutableStateFlow(Pair(false, null as String?))
 
     val cachedMarketSnapshotFlow: Flow<CachedMarketSnapshot> = combine(
         database.savedPriceDao().observeAllPrices(),
@@ -97,8 +106,11 @@ class OfflineCacheRepository(
             database.forecastRecordDao().observeAll(),
             database.priceAlertDao().observeAll(),
             database.watchlistDao().observeAll(),
-            syncStateFlow
-        ) { fList, alertsList, watchlistList, sync -> QuadState(fList, alertsList, watchlistList, sync) }
+            syncStateFlow,
+            sanaaDirectSyncFlow
+        ) { fList, alertsList, watchlistList, sync, sanaaDirectSync ->
+            PentaState(fList, alertsList, watchlistList, sync, sanaaDirectSync)
+        }
     ) { prices, history, isOnline, settings, extra ->
         val settingsMap = settings.associate { it.key to it.value }
         val manualOffline = settingsMap[SETTING_MANUAL_OFFLINE] == "true"
@@ -118,6 +130,10 @@ class OfflineCacheRepository(
 
         val manualSanaaFxEnabled = settingsMap[SETTING_MANUAL_SANAA_FX_ENABLED] == "true" &&
             (settingsMap[SETTING_MANUAL_SANAA_FX_RATE]?.toDoubleOrNull() ?: 0.0) > 0.0
+        val parsedSanaaDirect = SanaaDirectSnapshotCodec.fromJson(
+            raw = settingsMap[SETTING_SANAA_DIRECT_SNAPSHOT_JSON],
+            isFromOfflineCache = effectivelyOffline
+        )
 
         CachedMarketSnapshot(
             prices = prices,
@@ -141,7 +157,86 @@ class OfflineCacheRepository(
             selectedProvider = selectedProvider,
             isSyncing = extra.syncState.first,
             lastNetworkError = extra.syncState.second,
-            isManualSanaaFxActive = manualSanaaFxEnabled
+            isManualSanaaFxActive = manualSanaaFxEnabled,
+            sanaaDirectSnapshot = parsedSanaaDirect,
+            isSyncingSanaaDirect = extra.sanaaDirectSyncState.first,
+            lastSanaaDirectError = extra.sanaaDirectSyncState.second
+        )
+    }
+
+    /**
+     * Automatic & instant refresh for the independent «صنعاء» section:
+     * Fetches https://boqash.com/prices-gold/ and https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33
+     * in the background via Jsoup and persists the latest snapshot in Room SQLite for offline access.
+     * Never overwrites valid saved local readings with empty data if both sources are temporarily unreachable.
+     */
+    suspend fun refreshSanaaDirectSources(isEffectivelyOffline: Boolean) {
+        if (isEffectivelyOffline) {
+            sanaaDirectSyncFlow.value = Pair(
+                false,
+                "وضع عدم الاتصال نشط — يعرض القسم آخر قراءة محفوظة محلياً لمصادر صنعاء."
+            )
+            return
+        }
+
+        sanaaDirectSyncFlow.value = Pair(true, null)
+
+        val globalOunce = database.savedPriceDao().getByAssetKey(AssetKeys.GLOBAL_XAU_USD)?.spotPrice
+        val savedFx = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)?.spotPrice
+        val previousRaw = database.userSettingDao().getByKey(SETTING_SANAA_DIRECT_SNAPSHOT_JSON)?.value
+        val previousSnapshot = SanaaDirectSnapshotCodec.fromJson(previousRaw, isFromOfflineCache = false)
+
+        webScraper.scrapeSanaaDirectMarketSources(
+            globalOunceUsd = globalOunce,
+            fallbackSavedFx = savedFx
+        ).fold(
+            onSuccess = { directSnapshot ->
+                val hasFreshDirectPrices = directSnapshot.coinReadings.isNotEmpty() ||
+                    directSnapshot.karatReadings.any { it.origin == com.alkamel.goldmarket.data.remote.SanaaDataOrigin.DIRECT_LOCAL_SOURCE }
+                val hadPreviousDirectPrices = previousSnapshot != null && (
+                    previousSnapshot.coinReadings.isNotEmpty() ||
+                        previousSnapshot.karatReadings.any { it.origin == com.alkamel.goldmarket.data.remote.SanaaDataOrigin.DIRECT_LOCAL_SOURCE }
+                    )
+
+                if (!hasFreshDirectPrices && hadPreviousDirectPrices) {
+                    // Keep last verified local prices intact while updating source check statuses & bulletins
+                    val merged = previousSnapshot!!.copy(
+                        isFromOfflineCache = true,
+                        overallStatusAr = "تعذر سحب أسعار جديدة حالياً — تُعرض آخر بيانات محفوظة محلياً من ${previousSnapshot.primarySourceNameAr}",
+                        sourceStatuses = directSnapshot.sourceStatuses,
+                        bulletins = (directSnapshot.bulletins + previousSnapshot.bulletins)
+                            .distinctBy { "${it.titleAr}|${it.snippetAr}" }
+                            .take(10)
+                    )
+                    database.userSettingDao().upsert(
+                        UserSettingEntity(
+                            key = SETTING_SANAA_DIRECT_SNAPSHOT_JSON,
+                            value = SanaaDirectSnapshotCodec.toJson(merged),
+                            updatedAtMillis = previousSnapshot.fetchedAtMillis ?: System.currentTimeMillis()
+                        )
+                    )
+                    sanaaDirectSyncFlow.value = Pair(
+                        false,
+                        "تعذر تحديث الأسعار من المصادر حالياً — يعرض القسم آخر قراءة محفوظة محلياً دون اختلاق أرقام."
+                    )
+                } else {
+                    val serialized = SanaaDirectSnapshotCodec.toJson(directSnapshot)
+                    database.userSettingDao().upsert(
+                        UserSettingEntity(
+                            key = SETTING_SANAA_DIRECT_SNAPSHOT_JSON,
+                            value = serialized,
+                            updatedAtMillis = directSnapshot.fetchedAtMillis ?: System.currentTimeMillis()
+                        )
+                    )
+                    sanaaDirectSyncFlow.value = Pair(false, null)
+                }
+            },
+            onFailure = { err ->
+                sanaaDirectSyncFlow.value = Pair(
+                    false,
+                    err.message ?: "تعذر تحديث مصادر سوق صنعاء المباشرة حالياً. تُعرض آخر قراءة محفوظة محلياً."
+                )
+            }
         )
     }
 
@@ -158,12 +253,51 @@ class OfflineCacheRepository(
     /**
      * Full automatic background scrape & Room sync:
      * 1) Scrapes Global XAU/USD + intraday candles via Jsoup / open market endpoints.
-     * 2) Scrapes Yemen (Sana'a) local gold karats (24..12) + Sana'a USD/YER rate via Jsoup.
-     * 3) Computes automatic estimated Sana'a prices («سعر تقديري محسوب من بيانات السوق»)
-     *    whenever a direct published Sana'a table is unreachable, never fabricating data.
+     * 2) Scrapes Yemen local gold karats (24..12) + FX rate via Jsoup.
+     * 3) Automatically refreshes the independent «صنعاء» section from boqash.com/prices-gold/
+     *    and the WhatsApp channel in the background so data is ready immediately.
      */
+    /**
+     * Smart 15-minute background auto-refresh on app launch:
+     * Reads Room directly (avoiding any startup Flow race) and automatically refreshes
+     * Global Gold + FX and/or Sana'a Direct sources whenever online and more than 15 minutes
+     * have passed since their last update (or if no cached reading exists yet).
+     */
+    suspend fun syncIfStaleOnAppOpen() {
+        val manualOffline = database.userSettingDao().getByKey(SETTING_MANUAL_OFFLINE)?.value == "true"
+        if (manualOffline || !networkMonitor.isCurrentlyOnline()) {
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val providerId = database.userSettingDao().getByKey(SETTING_GOLD_PROVIDER)?.value
+        val provider = GoldMarketProvider.entries.firstOrNull { it.id == providerId }
+            ?: GoldMarketProvider.AUTO
+
+        val globalEntity = database.savedPriceDao().getByAssetKey(AssetKeys.GLOBAL_XAU_USD)
+        val isGlobalStale = globalEntity == null ||
+            (now - globalEntity.updatedAtMillis) >= AUTO_REFRESH_INTERVAL_MILLIS
+
+        val sanaaRaw = database.userSettingDao().getByKey(SETTING_SANAA_DIRECT_SNAPSHOT_JSON)?.value
+        val sanaaSnapshot = SanaaDirectSnapshotCodec.fromJson(sanaaRaw, isFromOfflineCache = false)
+        val hasBoqashSource = sanaaSnapshot?.sourceStatuses?.any { it.sourceUrl.contains("boqash.com") } == true
+        val isSanaaStale = sanaaSnapshot?.fetchedAtMillis == null ||
+            !hasBoqashSource ||
+            (now - sanaaSnapshot.fetchedAtMillis) >= AUTO_REFRESH_INTERVAL_MILLIS
+
+        if (isGlobalStale) {
+            refreshGlobalMarket(provider, isEffectivelyOffline = false)
+        }
+        if (isSanaaStale) {
+            refreshSanaaDirectSources(isEffectivelyOffline = false)
+        }
+    }
+
     suspend fun syncAllMarketDataAuto(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
         refreshGlobalMarket(provider, isEffectivelyOffline)
+        if (!isEffectivelyOffline) {
+            refreshSanaaDirectSources(isEffectivelyOffline = false)
+        }
     }
 
     suspend fun refreshGlobalMarket(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
@@ -277,7 +411,7 @@ class OfflineCacheRepository(
                 database.savedPriceDao().upsert(
                     SavedPriceEntity(
                         assetKey = AssetKeys.FX_USD_YER,
-                        titleAr = "سعر صرف الدولار – صنعاء (USD/YER)",
+                        titleAr = "سعر صرف الدولار – اليمن (USD/YER)",
                         marketType = "FX",
                         karat = null,
                         currency = "YER",
@@ -314,7 +448,7 @@ class OfflineCacheRepository(
                     database.savedPriceDao().upsert(
                         SavedPriceEntity(
                             assetKey = key,
-                            titleAr = "ذهب محلي صنعاء – عيار ${quote.karat}",
+                            titleAr = "ذهب محلي اليمن – عيار ${quote.karat}",
                             marketType = "LOCAL_SANAA",
                             karat = quote.karat,
                             currency = "YER",
@@ -367,7 +501,7 @@ class OfflineCacheRepository(
         val entries = mutableListOf(
             SavedPriceEntity(
                 assetKey = AssetKeys.FX_USD_YER,
-                titleAr = "سعر صرف الدولار – صنعاء (USD/YER)",
+                titleAr = "سعر صرف الدولار – اليمن (USD/YER)",
                 marketType = "FX",
                 karat = null,
                 currency = "YER",
@@ -378,7 +512,7 @@ class OfflineCacheRepository(
                 changeAmount = fxChg,
                 changePercent = fxChgPct,
                 isConfirmed = true,
-                sourceLabel = "سعر صرف صنعاء المحدد يدوياً",
+                sourceLabel = "سعر صرف اليمن المحدد يدوياً",
                 updatedAtMillis = now
             )
         )
@@ -396,7 +530,7 @@ class OfflineCacheRepository(
 
                 entries += SavedPriceEntity(
                     assetKey = key,
-                    titleAr = "ذهب محلي صنعاء – عيار $karat",
+                    titleAr = "ذهب محلي اليمن – عيار $karat",
                     marketType = "LOCAL_SANAA",
                     karat = karat,
                     currency = "YER",
@@ -407,7 +541,7 @@ class OfflineCacheRepository(
                     changeAmount = chg,
                     changePercent = chgPct,
                     isConfirmed = false,
-                    sourceLabel = "محسوب وفق سعر صرف صنعاء المحدد يدوياً (${GoldWebScraperRepository.ESTIMATED_MARKET_LABEL_AR})",
+                    sourceLabel = "محسوب وفق سعر صرف اليمن المحدد يدوياً (${GoldWebScraperRepository.ESTIMATED_MARKET_LABEL_AR})",
                     updatedAtMillis = now
                 )
             }
@@ -492,7 +626,7 @@ class OfflineCacheRepository(
 
             entries += SavedPriceEntity(
                 assetKey = key,
-                titleAr = "ذهب عيار $localKarat – صنعاء",
+                titleAr = "ذهب عيار $localKarat – اليمن",
                 marketType = "LOCAL_SANAA",
                 karat = localKarat,
                 currency = "YER",
@@ -685,12 +819,14 @@ class OfflineCacheRepository(
         database.priceAlertDao().clearAll()
         database.watchlistDao().clearAll()
         syncStateFlow.value = Pair(false, null)
+        sanaaDirectSyncFlow.value = Pair(false, null)
     }
 
-    private data class QuadState(
+    private data class PentaState(
         val forecasts: List<ForecastRecordEntity>,
         val alerts: List<PriceAlertEntity>,
         val watchlist: List<WatchlistItemEntity>,
-        val syncState: Pair<Boolean, String?>
+        val syncState: Pair<Boolean, String?>,
+        val sanaaDirectSyncState: Pair<Boolean, String?>
     )
 }

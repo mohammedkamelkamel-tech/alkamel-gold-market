@@ -78,7 +78,7 @@ fun ManualQuoteDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "يجلب التطبيق الأسعار تلقائياً من مواقع البورصة المفتوحة. يمكنك استخدام هذا الخيار الثانوي فقط إذا رغبت في تعديل سعر صرف الدولار في صنعاء أو أي عيار محلي يدوياً.",
+                    text = "يجلب التطبيق الأسعار تلقائياً من مواقع البورصة المفتوحة. يمكنك استخدام هذا الخيار الثانوي فقط إذا رغبت في تعديل سعر صرف الدولار في اليمن أو أي عيار محلي يدوياً.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -95,14 +95,14 @@ fun ManualQuoteDialog(
                 OutlinedTextField(
                     value = usdToYerInput,
                     onValueChange = { usdToYerInput = it },
-                    label = { Text("سعر صرف الدولار – صنعاء (YER)") },
+                    label = { Text("سعر صرف الدولار – اليمن (YER)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Text(
-                    text = "العيار المحلي (صنعاء) للغرام الواحد:",
+                    text = "العيار المحلي (اليمن) للغرام الواحد:",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )

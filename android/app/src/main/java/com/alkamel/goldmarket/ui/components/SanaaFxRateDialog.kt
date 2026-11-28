@@ -54,7 +54,7 @@ fun SanaaFxRateDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "تحديد سعر الدولار (صنعاء – YER)",
+                text = "تحديد سعر الدولار (اليمن – YER)",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -70,14 +70,14 @@ fun SanaaFxRateDialog(
                     } else if (currentRateYer != null) {
                         "الوضع الحالي: تحديث تلقائي من السوق (${formatNumber(currentRateYer, 2)} ريال يمني للدولار)."
                     } else {
-                        "الوضع الحالي: لم يتم تسجيل سعر صرف لصنعاء بعد."
+                        "الوضع الحالي: لم يتم تسجيل سعر صرف لليمن بعد."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isManualActive) semantics.bullish else MaterialTheme.colorScheme.primary
                 )
 
                 Text(
-                    text = "أدخل سعر صرف الدولار الفعلي في سوق صنعاء (مثلاً 535 ريال يمني) لتحديث أسعار الذهب المحلي في صنعاء وحاسبة الذهب والمقارنة فوراً. تنبيه: الأسعار المحسوبة بهذه الطريقة تقديرية وليست سعراً مؤكداً من محلات الذهب.",
+                    text = "أدخل سعر صرف الدولار الفعلي في السوق المحلي باليمن (مثلاً 535 ريال يمني) لتحديث أسعار الذهب المحلي في اليمن وحاسبة الذهب والمقارنة فوراً. تنبيه: الأسعار المحسوبة بهذه الطريقة تقديرية وليست سعراً مؤكداً من محلات الذهب.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -85,7 +85,7 @@ fun SanaaFxRateDialog(
                 OutlinedTextField(
                     value = rateInput,
                     onValueChange = { rateInput = it },
-                    label = { Text("سعر الدولار في صنعاء (ريال يمني)") },
+                    label = { Text("سعر الدولار في اليمن (ريال يمني)") },
                     placeholder = { Text("مثال: 535") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

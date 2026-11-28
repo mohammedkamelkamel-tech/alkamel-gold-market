@@ -186,7 +186,7 @@ fun HomeScreen(
                 )
 
                 PriceSummaryCard(
-                    title = sanaa21?.titleAr ?: "الذهب المحلي – صنعاء (عيار 21)",
+                    title = sanaa21?.titleAr?.replace("صنعاء", "اليمن") ?: "الذهب المحلي – اليمن (عيار 21)",
                     primaryValue = if (sanaa21 != null && (sanaa21.sellPrice != null || sanaa21.buyPrice != null)) {
                         "بيع: ${formatNumber(sanaa21.sellPrice, 0)} · شراء: ${formatNumber(sanaa21.buyPrice, 0)} YER"
                     } else if (sanaa21?.spotPrice != null) {
@@ -195,18 +195,18 @@ fun HomeScreen(
                     detailText = if (sanaa21 != null) {
                         val cert = if (sanaa21.isConfirmed) sanaa21.sourceLabel else "سعر تقديري محسوب (ليس سعراً مؤكداً من محلات الذهب)"
                         "$cert · ${formatArabicTimestamp(sanaa21.updatedAtMillis)}"
-                    } else "اضغط لضبط سعر الدولار في صنعاء وحساب الأسعار",
+                    } else "اضغط لضبط سعر الدولار في اليمن وحساب الأسعار",
                     onClick = { onNavigateToSection(AlKamelSection.LOCAL_GOLD_SANAA) }
                 )
 
                 PriceSummaryCard(
-                    title = "سعر صرف الدولار المعتمد (صنعاء – YER)",
+                    title = "سعر صرف الدولار المعتمد (اليمن – YER)",
                     primaryValue = if (fxRate?.spotPrice != null) {
                         "${formatNumber(fxRate.spotPrice, 2)} YER"
                     } else "—",
                     detailText = if (fxRate != null) {
                         "${fxRate.sourceLabel} · ${formatArabicTimestamp(fxRate.updatedAtMillis)}"
-                    } else "حدّد سعر الدولار الفعلي في صنعاء من صفحة «صنعاء» أو «المزيد»",
+                    } else "حدّد سعر الدولار الفعلي في اليمن من صفحة «اليمن» أو «المزيد»",
                     onClick = { onNavigateToSection(AlKamelSection.LOCAL_GOLD_SANAA) }
                 )
             }

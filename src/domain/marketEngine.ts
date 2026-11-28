@@ -3,6 +3,7 @@ import {
   type CachedMarketSnapshot,
   type SavedPriceRecord,
 } from '../services/localCacheStore';
+import type { SanaaDirectMarketPayload } from '../services/marketApiClient';
 
 export type MarketDirection = 'BULLISH' | 'BEARISH' | 'NEUTRAL' | 'UNCLEAR';
 
@@ -71,8 +72,8 @@ export const KARAT_OPTIONS: KaratOption[] = [
 export type PriceCertainty = 'CONFIRMED' | 'ESTIMATED_CALCULATED' | 'UNAVAILABLE';
 
 export const CERTAINTY_LABELS: Record<PriceCertainty, string> = {
-  CONFIRMED: 'مؤكد (مباشر من السعر المسجل)',
-  ESTIMATED_CALCULATED: 'تقديري محسوب (مشتق رياضياً)',
+  CONFIRMED: 'مؤكد (مباشر من مصادر صنعاء)',
+  ESTIMATED_CALCULATED: 'تقديري محسوب (مشتق من أسعار السوق)',
   UNAVAILABLE: 'غير متوفر — بانتظار السعر المرجعي',
 };
 
@@ -83,6 +84,8 @@ export interface GoldCalculationResult {
   globalTotalUsd: number | null;
   globalTotalYer: number | null;
   globalCertainty: PriceCertainty;
+  localBuyPerGramYer: number | null;
+  localSellPerGramYer: number | null;
   localBuyTotalYer: number | null;
   localSellTotalYer: number | null;
   localBuyTotalUsd: number | null;
@@ -92,6 +95,9 @@ export interface GoldCalculationResult {
   spreadPercent: number | null;
   localCertainty: PriceCertainty;
   localReferenceNoteAr: string;
+  localSourceNameAr: string | null;
+  localSourceUpdatedAtMillis: number | null;
+  isFromSanaaDirectSource: boolean;
 }
 
 export function findPriceByKey(
@@ -252,7 +258,7 @@ export function evaluateMarketStatus(
   const deltaSign = cumulativeDeltaPct >= 0 ? '+' : '';
   const deltaText = `${deltaSign}${cumulativeDeltaPct.toFixed(2)}%`;
   const seriesTitle =
-    globalHistory.length >= 2 ? 'الأونصة العالمية' : 'السوق المحلي في صنعاء';
+    globalHistory.length >= 2 ? 'الأونصة العالمية' : 'السوق المحلي في اليمن';
   const offlineSuffix =
     snapshot.freshnessStatus === 'OFFLINE_CACHED'
       ? ' (البيانات مخزنة محلياً وغير مباشرة بسبب وضع عدم الاتصال).'
@@ -278,12 +284,20 @@ export function evaluateMarketStatus(
 export function calculateGoldValue(
   grams: number,
   karatOption: KaratOption,
-  snapshot: CachedMarketSnapshot
+  snapshot: CachedMarketSnapshot,
+  sanaaDirect?: SanaaDirectMarketPayload | null
 ): GoldCalculationResult {
   const safeGrams = Math.max(0, Number.isFinite(grams) ? grams : 0);
   const globalEntity = findPriceByKey(snapshot, ASSET_KEYS.GLOBAL_XAU_USD);
   const globalOunceUsd = globalEntity?.spotPrice ?? null;
-  const usdToYer = findPriceByKey(snapshot, ASSET_KEYS.FX_USD_YER)?.spotPrice ?? null;
+  const directFx = sanaaDirect?.fxReadings.find(
+    (f) => f.pairCode === 'USD_YER' && (f.sellYer != null || f.buyYer != null)
+  );
+  const usdToYer =
+    findPriceByKey(snapshot, ASSET_KEYS.FX_USD_YER)?.spotPrice ??
+    directFx?.sellYer ??
+    directFx?.buyYer ??
+    null;
 
   const globalGram24Usd =
     globalOunceUsd !== null && globalOunceUsd > 0
@@ -305,6 +319,15 @@ export function calculateGoldValue(
       ? 'CONFIRMED'
       : 'ESTIMATED_CALCULATED';
 
+  // Priority 1: Actual Sana'a Direct Market Sources (boqash.com / WhatsApp channel)
+  const sanaaDirectReading = sanaaDirect?.karatReadings.find(
+    (k) =>
+      k.karat === karatOption.karat &&
+      k.origin !== 'UNAVAILABLE' &&
+      (k.buyYer != null || k.sellYer != null || k.spotYer != null)
+  );
+
+  // Priority 2: Stored Yemen/Sana'a local karat table
   const directLocal = findPriceByKey(
     snapshot,
     ASSET_KEYS.localSanaaKarat(karatOption.karat)
@@ -316,14 +339,35 @@ export function calculateGoldValue(
   let localBuyPerGramYer: number | null = null;
   let localSellPerGramYer: number | null = null;
   let localCertainty: PriceCertainty = 'UNAVAILABLE';
-  let localReferenceNoteAr = `لم يتم تسجيل سعر محلي لعيار ${karatOption.karat} في قاعدة البيانات المحلية بعد.`;
+  let localReferenceNoteAr = `لم يتم جلب سعر محلي لعيار ${karatOption.karat} في صنعاء بعد — اضغط تحديث لسحب أسعار السوق.`;
+  let localSourceNameAr: string | null = null;
+  let localSourceUpdatedAtMillis: number | null = null;
+  let isFromSanaaDirectSource = false;
 
-  if (directLocal) {
+  if (sanaaDirectReading) {
+    localBuyPerGramYer = sanaaDirectReading.buyYer ?? null;
+    localSellPerGramYer =
+      sanaaDirectReading.sellYer ?? sanaaDirectReading.spotYer ?? null;
+    localSourceNameAr = sanaaDirectReading.sourceNameAr;
+    localSourceUpdatedAtMillis =
+      sanaaDirectReading.updatedAtMillis ?? sanaaDirect?.fetchedAtMillis ?? null;
+    isFromSanaaDirectSource = true;
+    localCertainty =
+      sanaaDirectReading.origin === 'DIRECT_LOCAL_SOURCE'
+        ? 'CONFIRMED'
+        : 'ESTIMATED_CALCULATED';
+    localReferenceNoteAr =
+      sanaaDirectReading.origin === 'DIRECT_LOCAL_SOURCE'
+        ? `محسوب مباشرة بأسعار الشراء والبيع الفعلية لعيار ${karatOption.karat} في سوق صنعاء (${sanaaDirectReading.sourceNameAr}).`
+        : `مشتق من أسعار الشراء والبيع الفعلية المجلوبة لسوق صنعاء (${sanaaDirectReading.sourceNameAr}).`;
+  } else if (directLocal) {
     localBuyPerGramYer = directLocal.buyPrice ?? null;
     localSellPerGramYer = directLocal.sellPrice ?? directLocal.spotPrice ?? null;
+    localSourceNameAr = directLocal.sourceLabel;
+    localSourceUpdatedAtMillis = directLocal.updatedAtMillis;
     localCertainty = directLocal.isConfirmed ? 'CONFIRMED' : 'ESTIMATED_CALCULATED';
     localReferenceNoteAr = directLocal.isConfirmed
-      ? `مأخوذ مباشرة من السعر المؤكد المسجل لعيار ${karatOption.karat} في صنعاء (${directLocal.sourceLabel}).`
+      ? `مأخوذ مباشرة من السعر المؤكد المسجل لعيار ${karatOption.karat} في اليمن (${directLocal.sourceLabel}).`
       : `مبني على قراءة تقديرية محفوظة لعيار ${karatOption.karat} (${directLocal.sourceLabel}).`;
   } else if (fallbackLocal && fallbackLocal.karat) {
     const scaleFactor = karatOption.karat / fallbackLocal.karat;
@@ -333,13 +377,17 @@ export function calculateGoldValue(
         : null;
     const baseSell = fallbackLocal.sellPrice ?? fallbackLocal.spotPrice ?? null;
     localSellPerGramYer = baseSell !== null ? baseSell * scaleFactor : null;
+    localSourceNameAr = fallbackLocal.sourceLabel;
+    localSourceUpdatedAtMillis = fallbackLocal.updatedAtMillis;
     localCertainty = 'ESTIMATED_CALCULATED';
-    localReferenceNoteAr = `سعر تقديري محسوب رياضياً من سعر عيار ${fallbackLocal.karat} المسجل في صنعاء.`;
+    localReferenceNoteAr = `سعر تقديري محسوب رياضياً من سعر عيار ${fallbackLocal.karat} المسجل في اليمن.`;
   } else if (globalTotalYer !== null && safeGrams > 0) {
     localSellPerGramYer = globalTotalYer / safeGrams;
+    localSourceNameAr = 'الأونصة العالمية × سعر الصرف';
+    localSourceUpdatedAtMillis = globalEntity?.updatedAtMillis ?? null;
     localCertainty = 'ESTIMATED_CALCULATED';
     localReferenceNoteAr =
-      'سعر تقديري محسوب من الأونصة العالمية وسعر الصرف لعدم توفر تسعيرة محلية مسجلة.';
+      'سعر تقديري محسوب من الأونصة العالمية وسعر الصرف لعدم توفر تسعيرة مباشرة من صنعاء بعد.';
   }
 
   const localBuyTotalYer =
@@ -376,6 +424,8 @@ export function calculateGoldValue(
     globalTotalUsd,
     globalTotalYer,
     globalCertainty,
+    localBuyPerGramYer,
+    localSellPerGramYer,
     localBuyTotalYer,
     localSellTotalYer,
     localBuyTotalUsd,
@@ -385,6 +435,9 @@ export function calculateGoldValue(
     spreadPercent,
     localCertainty,
     localReferenceNoteAr,
+    localSourceNameAr,
+    localSourceUpdatedAtMillis,
+    isFromSanaaDirectSource,
   };
 }
 
@@ -404,9 +457,9 @@ export interface SanaaGapFactor {
 export const SANAA_GAP_FACTORS: SanaaGapFactor[] = [
   {
     id: 'fx_rate',
-    titleAr: 'خصوصية سعر الصرف في صنعاء',
+    titleAr: 'خصوصية سعر الصرف في اليمن',
     explanationAr:
-      'يتأثر تسعير الذهب في صنعاء بسعر صرف الدولار الفعلي في السوق الميداني المحلي، والذي يختلف عادةً عن السعر الرسمي أو المؤشرات الدولية العامة.',
+      'يتأثر تسعير الذهب في اليمن بسعر صرف الدولار الفعلي في السوق الميداني المحلي، والذي يختلف عادةً عن السعر الرسمي أو المؤشرات الدولية العامة.',
   },
   {
     id: 'craftsmanship',
@@ -452,6 +505,7 @@ export interface GlobalLocalComparisonResult {
   actualLocalSellYer: number | null;
   actualLocalBuyYer: number | null;
   isActualLocalConfirmed: boolean;
+  isFromSanaaDirectSource: boolean;
   localSourceLabel: string | null;
   localUpdatedAtMillis: number | null;
   differenceYer: number | null;
@@ -463,7 +517,8 @@ export interface GlobalLocalComparisonResult {
 
 export function compareGlobalVsLocal(
   karatOption: KaratOption,
-  snapshot: CachedMarketSnapshot
+  snapshot: CachedMarketSnapshot,
+  sanaaDirect?: SanaaDirectMarketPayload | null
 ): GlobalLocalComparisonResult {
   const globalRecord = findPriceByKey(snapshot, ASSET_KEYS.GLOBAL_XAU_USD);
   const globalOunceUsd = globalRecord?.spotPrice ?? null;
@@ -473,6 +528,9 @@ export function compareGlobalVsLocal(
       : null;
 
   const sanaaFxRecord = findPriceByKey(snapshot, ASSET_KEYS.FX_USD_YER);
+  const directFx = sanaaDirect?.fxReadings.find(
+    (f) => f.pairCode === 'USD_YER' && (f.sellYer != null || f.buyYer != null)
+  );
   const intlFxRecord = findPriceByKey(
     snapshot,
     ASSET_KEYS.FX_USD_YER_INTERNATIONAL
@@ -480,7 +538,7 @@ export function compareGlobalVsLocal(
   const sanaaFxUsdToYer =
     sanaaFxRecord?.spotPrice != null && sanaaFxRecord.spotPrice > 0
       ? sanaaFxRecord.spotPrice
-      : null;
+      : directFx?.sellYer ?? directFx?.buyYer ?? null;
   const internationalFxUsdToYer =
     intlFxRecord?.spotPrice != null && intlFxRecord.spotPrice > 0
       ? intlFxRecord.spotPrice
@@ -492,14 +550,34 @@ export function compareGlobalVsLocal(
       ? globalGramUsd * sanaaFxUsdToYer
       : null;
 
+  // Priority 1: Actual Sana'a price fetched from boqash.com / WhatsApp channel
+  const sanaaReading = sanaaDirect?.karatReadings.find(
+    (k) =>
+      k.karat === karatOption.karat &&
+      k.origin !== 'UNAVAILABLE' &&
+      (k.sellYer != null || k.spotYer != null || k.buyYer != null)
+  );
   const localRecord = findPriceByKey(
     snapshot,
     ASSET_KEYS.localSanaaKarat(karatOption.karat)
   );
-  const actualLocalSellYer =
-    localRecord?.sellPrice ?? localRecord?.spotPrice ?? null;
-  const actualLocalBuyYer = localRecord?.buyPrice ?? null;
-  const isActualLocalConfirmed = Boolean(localRecord?.isConfirmed);
+
+  const isFromSanaaDirectSource = Boolean(sanaaReading);
+  const actualLocalSellYer = sanaaReading
+    ? sanaaReading.sellYer ?? sanaaReading.spotYer ?? sanaaReading.buyYer ?? null
+    : localRecord?.sellPrice ?? localRecord?.spotPrice ?? null;
+  const actualLocalBuyYer = sanaaReading
+    ? sanaaReading.buyYer ?? null
+    : localRecord?.buyPrice ?? null;
+  const isActualLocalConfirmed = sanaaReading
+    ? sanaaReading.origin === 'DIRECT_LOCAL_SOURCE'
+    : Boolean(localRecord?.isConfirmed);
+  const localSourceLabel = sanaaReading
+    ? sanaaReading.sourceNameAr
+    : localRecord?.sourceLabel ?? null;
+  const localUpdatedAtMillis = sanaaReading
+    ? sanaaReading.updatedAtMillis ?? sanaaDirect?.fetchedAtMillis ?? null
+    : localRecord?.updatedAtMillis ?? null;
 
   let differenceYer: number | null = null;
   let differenceUsd: number | null = null;
@@ -521,28 +599,28 @@ export function compareGlobalVsLocal(
 
     if (Math.abs(differencePercent) < 0.05) {
       gapDirection = 'EQUAL';
-      gapSummaryAr = `السعر المحلي المسجل لعيار ${karatOption.karat} في صنعاء متطابق تقريباً مع السعر الخام العالمي المحسوب بسعر الصرف المحلي.`;
+      gapSummaryAr = `سعر صنعاء الفعلي لعيار ${karatOption.karat} متطابق تقريباً مع السعر الخام العالمي المحسوب بسعر الصرف المحلي.`;
     } else if (differenceYer > 0) {
       gapDirection = 'HIGHER';
-      gapSummaryAr = `السعر المحلي لعيار ${karatOption.karat} في صنعاء أعلى من المعادل العالمي الخام بمقدار ${formatNumeric(
+      gapSummaryAr = `سعر صنعاء الفعلي لعيار ${karatOption.karat} أعلى من المعادل العالمي الخام بمقدار ${formatNumeric(
         Math.abs(differenceYer),
         0
       )} ريال يمني للغرام (+${Math.abs(differencePercent).toFixed(2)}%)، ويعكس ذلك المصنعية وهوامش التاجر والطلب المحلي وتكاليف النقل.`;
     } else {
       gapDirection = 'LOWER';
-      gapSummaryAr = `السعر المحلي لعيار ${karatOption.karat} في صنعاء أقل من المعادل العالمي الخام بمقدار ${formatNumeric(
+      gapSummaryAr = `سعر صنعاء الفعلي لعيار ${karatOption.karat} أقل من المعادل العالمي الخام بمقدار ${formatNumeric(
         Math.abs(differenceYer),
         0
       )} ريال يمني للغرام (-${Math.abs(differencePercent).toFixed(2)}%)، وقد يعود ذلك لضعف الطلب المؤقت أو تباطؤ تحديث التسعيرة المحلية مقارنة بحركة الأونصة.`;
     }
   } else if (globalGramUsd === null) {
     gapSummaryAr =
-      'حدّث سعر الذهب العالمي (XAU/USD) أولاً لحساب المعادل الخام ومقارنته بسوق صنعاء.';
+      'حدّث سعر الذهب العالمي (XAU/USD) أولاً لحساب المعادل الخام ومقارنته بسعر صنعاء الفعلي.';
   } else if (sanaaFxUsdToYer === null) {
     gapSummaryAr =
-      'سجّل سعر صرف الدولار الميداني في صنعاء (USD/YER) لحساب المعادل المحلي الخام بدقة دون الاعتماد على أسعار صرف رسمية غير مطابقة.';
+      'سجّل أو حدّث سعر صرف الدولار الميداني في صنعاء (USD/YER) لحساب المعادل الخام ومقارنته بسعر صنعاء الفعلي بدقة.';
   } else {
-    gapSummaryAr = `تم حساب المعادل العالمي الخام لعيار ${karatOption.karat} بالريال اليمني. سجّل سعراً محلياً فعلياً من سوق صنعاء لحساب الفارق الدقيق ونسبة الزيادة أو النقصان.`;
+    gapSummaryAr = `تم حساب المعادل العالمي الخام لعيار ${karatOption.karat} بالريال اليمني. حدّث مصادر صنعاء المباشرة لسحب السعر الفعلي وحساب الفارق الدقيق.`;
   }
 
   return {
@@ -555,8 +633,9 @@ export function compareGlobalVsLocal(
     actualLocalSellYer,
     actualLocalBuyYer,
     isActualLocalConfirmed,
-    localSourceLabel: localRecord?.sourceLabel ?? null,
-    localUpdatedAtMillis: localRecord?.updatedAtMillis ?? null,
+    isFromSanaaDirectSource,
+    localSourceLabel,
+    localUpdatedAtMillis,
     differenceYer,
     differenceUsd,
     differencePercent,

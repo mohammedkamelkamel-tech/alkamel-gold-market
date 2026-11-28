@@ -164,6 +164,7 @@ export const ASSET_KEYS = {
   GLOBAL_XAU_USD: 'XAU_USD',
   FX_USD_YER: 'USD_YER',
   FX_USD_YER_INTERNATIONAL: 'USD_YER_INTL',
+  SANAA_GOLD_POUND: 'SANAA_GOLD_POUND',
   localSanaaKarat: (karat: number) => `SANAA_K${karat}`,
 } as const;
 
@@ -434,7 +435,7 @@ export function upsertManualQuoteInDb(
 
     nextPrices = upsertPriceRecord(nextPrices, {
       assetKey: ASSET_KEYS.FX_USD_YER,
-      titleAr: 'سعر صرف الدولار (صنعاء)',
+      titleAr: 'سعر صرف الدولار (اليمن)',
       marketType: 'FX',
       karat: null,
       currency: 'YER',
@@ -474,7 +475,7 @@ export function upsertManualQuoteInDb(
 
     nextPrices = upsertPriceRecord(nextPrices, {
       assetKey: key,
-      titleAr: `ذهب عيار ${input.localKarat} – صنعاء`,
+      titleAr: `ذهب عيار ${input.localKarat} – اليمن`,
       marketType: 'LOCAL_SANAA',
       karat: input.localKarat,
       currency: 'YER',

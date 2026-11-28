@@ -3,6 +3,7 @@ import {
   Home,
   Globe,
   MapPin,
+  Store,
   Sparkles,
   CandlestickChart,
   Activity,
@@ -38,6 +39,8 @@ export const SectionIcon: React.FC<SectionIconProps> = ({
       return <Globe className={className} />;
     case 'local_gold_sanaa':
       return <MapPin className={className} />;
+    case 'sanaa_direct':
+      return <Store className={className} />;
     case 'smart_analysis':
       return <Sparkles className={className} />;
     case 'charts':

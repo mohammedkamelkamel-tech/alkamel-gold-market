@@ -1,5 +1,6 @@
 package com.alkamel.goldmarket.domain
 
+import com.alkamel.goldmarket.data.remote.SanaaDataOrigin
 import com.alkamel.goldmarket.data.repository.AssetKeys
 import com.alkamel.goldmarket.data.repository.CachedMarketSnapshot
 
@@ -25,8 +26,8 @@ enum class GoldKarat(val karat: Int, val labelAr: String, val purityRatio: Doubl
 }
 
 enum class PriceCertainty(val labelAr: String) {
-    CONFIRMED("مؤكد (مباشر من السعر المسجل)"),
-    ESTIMATED_CALCULATED("تقديري محسوب (مشتق رياضياً)"),
+    CONFIRMED("مؤكد (مباشر من مصادر صنعاء)"),
+    ESTIMATED_CALCULATED("تقديري محسوب (مشتق من أسعار السوق)"),
     UNAVAILABLE("غير متوفر — بانتظار السعر المرجعي")
 }
 
@@ -37,6 +38,8 @@ data class GoldCalculationResult(
     val globalTotalUsd: Double?,
     val globalTotalYer: Double?,
     val globalCertainty: PriceCertainty,
+    val localBuyPerGramYer: Double? = null,
+    val localSellPerGramYer: Double? = null,
     val localBuyTotalYer: Double?,
     val localSellTotalYer: Double?,
     val localBuyTotalUsd: Double?,
@@ -45,7 +48,10 @@ data class GoldCalculationResult(
     val spreadUsd: Double?,
     val spreadPercent: Double?,
     val localCertainty: PriceCertainty,
-    val localReferenceNoteAr: String
+    val localReferenceNoteAr: String,
+    val localSourceNameAr: String? = null,
+    val localSourceUpdatedAtMillis: Long? = null,
+    val isFromSanaaDirectSource: Boolean = false
 )
 
 object GoldCalculatorEngine {
@@ -59,7 +65,13 @@ object GoldCalculatorEngine {
         val safeGrams = grams.coerceAtLeast(0.0)
         val globalOunceUsd = snapshot.priceByKey(AssetKeys.GLOBAL_XAU_USD)?.spotPrice
         val globalEntity = snapshot.priceByKey(AssetKeys.GLOBAL_XAU_USD)
+        val sanaaDirect = snapshot.sanaaDirectSnapshot
+        val directFx = sanaaDirect?.fxReadings?.firstOrNull {
+            it.pairCode == "USD_YER" && (it.sellYer != null || it.buyYer != null)
+        }
         val usdToYer = snapshot.priceByKey(AssetKeys.FX_USD_YER)?.spotPrice
+            ?: directFx?.sellYer
+            ?: directFx?.buyYer
 
         // Global Calculation (from XAU/USD Troy Ounce)
         val globalGram24Usd = globalOunceUsd?.div(TROY_OUNCE_GRAMS)
@@ -76,25 +88,53 @@ object GoldCalculatorEngine {
             else -> PriceCertainty.ESTIMATED_CALCULATED
         }
 
-        // Local Sana'a Calculation (direct karat quote if stored, otherwise derived mathematically from another stored Sana'a karat)
+        // Priority 1: Actual Sana'a Direct Market Sources (boqash.com / WhatsApp channel)
+        val sanaaDirectReading = sanaaDirect?.karatReadings?.firstOrNull { reading ->
+            reading.karat == karat.karat &&
+                reading.origin != SanaaDataOrigin.UNAVAILABLE &&
+                (reading.buyYer != null || reading.sellYer != null || reading.spotYer != null)
+        }
+
+        // Priority 2: Stored Yemen/Sana'a local karat table
         val directLocal = snapshot.priceByKey(AssetKeys.localSanaaKarat(karat.karat))
         val fallbackLocal = snapshot.prices.firstOrNull { it.marketType == "LOCAL_SANAA" && it.karat != null }
 
         var localBuyPerGramYer: Double? = null
         var localSellPerGramYer: Double? = null
         var localCertainty = PriceCertainty.UNAVAILABLE
-        var localNote = "لم يتم تسجيل سعر محلي لعيار ${karat.karat} في صنعاء بعد."
+        var localNote = "لم يتم جلب سعر محلي لعيار ${karat.karat} في صنعاء بعد — اضغط تحديث لسحب أسعار السوق."
+        var localSourceName: String? = null
+        var localUpdatedAt: Long? = null
+        var fromSanaaDirect = false
 
-        if (directLocal != null) {
+        if (sanaaDirectReading != null) {
+            localBuyPerGramYer = sanaaDirectReading.buyYer
+            localSellPerGramYer = sanaaDirectReading.sellYer ?: sanaaDirectReading.spotYer
+            localSourceName = sanaaDirectReading.sourceNameAr
+            localUpdatedAt = sanaaDirectReading.updatedAtMillis ?: sanaaDirect.fetchedAtMillis
+            fromSanaaDirect = true
+            localCertainty = if (sanaaDirectReading.origin == SanaaDataOrigin.DIRECT_LOCAL_SOURCE) {
+                PriceCertainty.CONFIRMED
+            } else {
+                PriceCertainty.ESTIMATED_CALCULATED
+            }
+            localNote = if (sanaaDirectReading.origin == SanaaDataOrigin.DIRECT_LOCAL_SOURCE) {
+                "محسوب مباشرة بأسعار الشراء والبيع الفعلية لعيار ${karat.karat} في سوق صنعاء (${sanaaDirectReading.sourceNameAr})."
+            } else {
+                "مشتق من أسعار الشراء والبيع الفعلية المجلوبة لسوق صنعاء (${sanaaDirectReading.sourceNameAr})."
+            }
+        } else if (directLocal != null) {
             localBuyPerGramYer = directLocal.buyPrice
             localSellPerGramYer = directLocal.sellPrice ?: directLocal.spotPrice
+            localSourceName = directLocal.sourceLabel
+            localUpdatedAt = directLocal.updatedAtMillis
             localCertainty = if (directLocal.isConfirmed) {
                 PriceCertainty.CONFIRMED
             } else {
                 PriceCertainty.ESTIMATED_CALCULATED
             }
             localNote = if (directLocal.isConfirmed) {
-                "مأخوذ مباشرة من السعر المؤكد المسجل لعيار ${karat.karat} في صنعاء (${directLocal.sourceLabel})."
+                "مأخوذ مباشرة من السعر المؤكد المسجل لعيار ${karat.karat} في اليمن (${directLocal.sourceLabel})."
             } else {
                 "مبني على قراءة تقديرية محفوظة لعيار ${karat.karat} (${directLocal.sourceLabel})."
             }
@@ -102,12 +142,16 @@ object GoldCalculatorEngine {
             val scaleFactor = karat.karat.toDouble() / fallbackLocal.karat.toDouble()
             localBuyPerGramYer = fallbackLocal.buyPrice?.times(scaleFactor)
             localSellPerGramYer = (fallbackLocal.sellPrice ?: fallbackLocal.spotPrice)?.times(scaleFactor)
+            localSourceName = fallbackLocal.sourceLabel
+            localUpdatedAt = fallbackLocal.updatedAtMillis
             localCertainty = PriceCertainty.ESTIMATED_CALCULATED
-            localNote = "سعر تقديري محسوب رياضياً من سعر عيار ${fallbackLocal.karat} المسجل في صنعاء."
+            localNote = "سعر تقديري محسوب رياضياً من سعر عيار ${fallbackLocal.karat} المسجل في اليمن."
         } else if (globalTotalYer != null && safeGrams > 0.0) {
             localSellPerGramYer = globalTotalYer / safeGrams
+            localSourceName = "الأونصة العالمية × سعر الصرف"
+            localUpdatedAt = globalEntity?.updatedAtMillis
             localCertainty = PriceCertainty.ESTIMATED_CALCULATED
-            localNote = "سعر تقديري محسوب من الأونصة العالمية وسعر الصرف لعدم توفر تسعيرة محلية مسجلة."
+            localNote = "سعر تقديري محسوب من الأونصة العالمية وسعر الصرف لعدم توفر تسعيرة مباشرة من صنعاء بعد."
         }
 
         val localBuyTotalYer = localBuyPerGramYer?.times(safeGrams)
@@ -140,6 +184,8 @@ object GoldCalculatorEngine {
             globalTotalUsd = globalTotalUsd,
             globalTotalYer = globalTotalYer,
             globalCertainty = globalCertainty,
+            localBuyPerGramYer = localBuyPerGramYer,
+            localSellPerGramYer = localSellPerGramYer,
             localBuyTotalYer = localBuyTotalYer,
             localSellTotalYer = localSellTotalYer,
             localBuyTotalUsd = localBuyTotalUsd,
@@ -148,7 +194,10 @@ object GoldCalculatorEngine {
             spreadUsd = spreadUsd,
             spreadPercent = spreadPercent,
             localCertainty = localCertainty,
-            localReferenceNoteAr = localNote
+            localReferenceNoteAr = localNote,
+            localSourceNameAr = localSourceName,
+            localSourceUpdatedAtMillis = localUpdatedAt,
+            isFromSanaaDirectSource = fromSanaaDirect
         )
     }
 }

@@ -58,12 +58,7 @@ class MainActivity : AppCompatActivity() {
             val coroutineScope = rememberCoroutineScope()
 
             LaunchedEffect(Unit) {
-                if (!cachedSnapshot.isEffectivelyOffline) {
-                    cacheRepository.syncAllMarketDataAuto(
-                        cachedSnapshot.selectedProvider,
-                        cachedSnapshot.isEffectivelyOffline
-                    )
-                }
+                cacheRepository.syncIfStaleOnAppOpen()
             }
 
             LaunchedEffect(isDarkTheme) {
@@ -105,6 +100,13 @@ class MainActivity : AppCompatActivity() {
                         coroutineScope.launch {
                             cacheRepository.syncAllMarketDataAuto(
                                 cachedSnapshot.selectedProvider,
+                                cachedSnapshot.isEffectivelyOffline
+                            )
+                        }
+                    },
+                    onRefreshSanaaDirect = {
+                        coroutineScope.launch {
+                            cacheRepository.refreshSanaaDirectSources(
                                 cachedSnapshot.isEffectivelyOffline
                             )
                         }

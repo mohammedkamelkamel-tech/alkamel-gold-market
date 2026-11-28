@@ -23,16 +23,18 @@ import {
   formatNumeric,
   KARAT_OPTIONS,
 } from '../domain/marketEngine';
+import type { SanaaDirectMarketPayload } from '../services/marketApiClient';
+import { OfflineStatusStrip } from './HomeStageTwoView';
 
 function formatPrice(value: number, currency: 'USD' | 'YER'): string {
   return currency === 'YER'
     ? `${formatNumeric(value, 0)} ر.ي`
     : `$${formatNumeric(value, 2)}`;
 }
-import { OfflineStatusStrip } from './HomeStageTwoView';
 
 interface AlertsSystemViewProps {
   snapshot: CachedMarketSnapshot;
+  sanaaDirect?: SanaaDirectMarketPayload | null;
   compact: boolean;
   onAddAlert: (input: CreatePriceAlertInput) => void;
   onToggleAlert: (alertId: number) => void;
@@ -56,9 +58,9 @@ const CATEGORY_META: Record<
     descriptionAr: 'إشارة صعود/هبوط قوية، تغير الاتجاه، تعارض المؤشرات، أو إلغاء توقع سابق.',
   },
   LOCAL_SANAA: {
-    labelAr: 'تنبيهات الذهب المحلي – صنعاء',
-    shortAr: 'محلي صنعاء',
-    descriptionAr: 'سعر مستهدف لكل عيار، تحرك محلي، تغير الصرف، أو تغير الفجوة مع العالمي.',
+    labelAr: 'تنبيهات أسعار صنعاء (ريال يمني)',
+    shortAr: 'أسعار صنعاء',
+    descriptionAr: 'تنبيه فوري لعيارات الذهب والجنيه الذهب وسعر الصرف في صنعاء بالريال اليمني.',
   },
   NEWS_CALENDAR: {
     labelAr: 'تنبيهات الأخبار والتقويم الاقتصادي',
@@ -90,7 +92,7 @@ const RULE_OPTIONS: Record<
     { id: 'LOCAL_ABOVE', labelAr: 'وصول سعر العيار إلى أو أعلى من (YER)', needsNumericValue: true, unitAr: 'YER' },
     { id: 'LOCAL_BELOW', labelAr: 'هبوط سعر العيار إلى أو دون (YER)', needsNumericValue: true, unitAr: 'YER' },
     { id: 'LOCAL_PCT_MOVE', labelAr: 'ارتفاع أو هبوط محلي بنسبة (%)', needsNumericValue: true, unitAr: '%' },
-    { id: 'FX_CHANGE', labelAr: 'تغير سعر صرف الدولار في صنعاء (YER)', needsNumericValue: true, unitAr: 'YER' },
+    { id: 'FX_CHANGE', labelAr: 'تغير سعر صرف الدولار في اليمن (YER)', needsNumericValue: true, unitAr: 'YER' },
     { id: 'GAP_CHANGE', labelAr: 'تغير الفجوة بين العالمي والمحلي (%)', needsNumericValue: true, unitAr: '%' },
   ],
   NEWS_CALENDAR: [
@@ -99,9 +101,72 @@ const RULE_OPTIONS: Record<
   ],
 };
 
+function resolveLiveSanaaPrice(
+  assetKey: string,
+  snapshot: CachedMarketSnapshot,
+  sanaaDirect?: SanaaDirectMarketPayload | null
+): { priceYer: number; sourceLabel: string } | null {
+  if (assetKey === ASSET_KEYS.SANAA_GOLD_POUND) {
+    const coin = sanaaDirect?.coinReadings.find(
+      (c) => c.origin !== 'UNAVAILABLE' && (c.sellYer != null || c.buyYer != null)
+    );
+    const val = coin?.sellYer ?? coin?.buyYer ?? null;
+    if (val != null && val > 0) {
+      return { priceYer: val, sourceLabel: coin?.sourceNameAr ?? 'مصادر صنعاء' };
+    }
+    return null;
+  }
+
+  if (assetKey === ASSET_KEYS.FX_USD_YER) {
+    const savedFx = snapshot.tables.savedPrices.find(
+      (p) => p.assetKey === ASSET_KEYS.FX_USD_YER
+    );
+    const directFx = sanaaDirect?.fxReadings.find(
+      (f) => f.pairCode === 'USD_YER' && (f.sellYer != null || f.buyYer != null)
+    );
+    const val = savedFx?.spotPrice ?? directFx?.sellYer ?? directFx?.buyYer ?? null;
+    if (val != null && val > 0) {
+      return {
+        priceYer: val,
+        sourceLabel: savedFx?.sourceLabel ?? directFx?.sourceNameAr ?? 'صنعاء',
+      };
+    }
+    return null;
+  }
+
+  if (assetKey.startsWith('SANAA_K')) {
+    const karatNum = Number(assetKey.replace('SANAA_K', ''));
+    if (Number.isFinite(karatNum)) {
+      const directKarat = sanaaDirect?.karatReadings.find(
+        (k) =>
+          k.karat === karatNum &&
+          k.origin !== 'UNAVAILABLE' &&
+          (k.sellYer != null || k.spotYer != null || k.buyYer != null)
+      );
+      const directVal =
+        directKarat?.sellYer ?? directKarat?.spotYer ?? directKarat?.buyYer ?? null;
+      if (directVal != null && directVal > 0) {
+        return {
+          priceYer: directVal,
+          sourceLabel: directKarat?.sourceNameAr ?? 'مصادر صنعاء',
+        };
+      }
+    }
+  }
+
+  const savedRec = snapshot.tables.savedPrices.find((p) => p.assetKey === assetKey);
+  const savedVal =
+    savedRec?.sellPrice ?? savedRec?.spotPrice ?? savedRec?.buyPrice ?? null;
+  if (savedVal != null && savedVal > 0) {
+    return { priceYer: savedVal, sourceLabel: savedRec?.sourceLabel ?? 'اليمن' };
+  }
+  return null;
+}
+
 function evaluateAlertLiveStatus(
   alert: PriceAlertRecord,
-  snapshot: CachedMarketSnapshot
+  snapshot: CachedMarketSnapshot,
+  sanaaDirect?: SanaaDirectMarketPayload | null
 ): { status: 'TRIGGERED' | 'MONITORING' | 'WAITING_DATA' | 'PAUSED'; labelAr: string } {
   if (!alert.isEnabled) {
     return { status: 'PAUSED', labelAr: 'متوقف مؤقتاً' };
@@ -110,9 +175,6 @@ function evaluateAlertLiveStatus(
   const rule = alert.ruleType ?? alert.condition;
   const xau = snapshot.tables.savedPrices.find(
     (p) => p.assetKey === ASSET_KEYS.GLOBAL_XAU_USD
-  );
-  const fx = snapshot.tables.savedPrices.find(
-    (p) => p.assetKey === ASSET_KEYS.FX_USD_YER
   );
 
   if (
@@ -153,37 +215,34 @@ function evaluateAlertLiveStatus(
   }
 
   if (rule === 'LOCAL_ABOVE' || rule === 'LOCAL_BELOW') {
-    const localRec = snapshot.tables.savedPrices.find(
-      (p) => p.assetKey === alert.assetKey
-    );
-    const localPrice = localRec?.sellPrice ?? localRec?.spotPrice ?? localRec?.buyPrice ?? null;
-    if (localPrice == null) {
-      return { status: 'WAITING_DATA', labelAr: 'بانتظار تسجيل سعر هذا العيار في صنعاء' };
+    const resolved = resolveLiveSanaaPrice(alert.assetKey, snapshot, sanaaDirect);
+    if (!resolved) {
+      return { status: 'WAITING_DATA', labelAr: 'بانتظار تحديث سعر هذا الصنف في صنعاء' };
     }
     const met =
       rule === 'LOCAL_ABOVE'
-        ? localPrice >= alert.targetPrice
-        : localPrice <= alert.targetPrice;
+        ? resolved.priceYer >= alert.targetPrice
+        : resolved.priceYer <= alert.targetPrice;
     return met
       ? {
           status: 'TRIGGERED',
-          labelAr: `تحقق الشرط المحلي (${formatPrice(localPrice, 'YER')})`,
+          labelAr: `تحقق الشرط في صنعاء (${formatPrice(resolved.priceYer, 'YER')} · ${resolved.sourceLabel})`,
         }
       : {
           status: 'MONITORING',
-          labelAr: `قيد المراقبة · المحلي ${formatPrice(localPrice, 'YER')}`,
+          labelAr: `قيد المراقبة · سعر صنعاء ${formatPrice(resolved.priceYer, 'YER')}`,
         };
   }
 
   if (rule === 'FX_CHANGE') {
-    const currentFx = fx?.spotPrice ?? null;
-    if (currentFx == null) {
-      return { status: 'WAITING_DATA', labelAr: 'بانتظار تسجيل سعر صرف صنعاء' };
+    const resolvedFx = resolveLiveSanaaPrice(ASSET_KEYS.FX_USD_YER, snapshot, sanaaDirect);
+    if (!resolvedFx) {
+      return { status: 'WAITING_DATA', labelAr: 'بانتظار سعر صرف الدولار في صنعاء' };
     }
-    const met = currentFx >= alert.targetPrice;
+    const met = resolvedFx.priceYer >= alert.targetPrice;
     return met
-      ? { status: 'TRIGGERED', labelAr: `وصل الصرف إلى ${formatPrice(currentFx, 'YER')}` }
-      : { status: 'MONITORING', labelAr: `قيد المراقبة · الصرف الحالي ${formatPrice(currentFx, 'YER')}` };
+      ? { status: 'TRIGGERED', labelAr: `وصل الصرف إلى ${formatPrice(resolvedFx.priceYer, 'YER')}` }
+      : { status: 'MONITORING', labelAr: `قيد المراقبة · الصرف الحالي ${formatPrice(resolvedFx.priceYer, 'YER')}` };
   }
 
   if (rule === 'CALENDAR_REMINDER' && alert.eventTimestampMillis) {
@@ -203,6 +262,7 @@ function evaluateAlertLiveStatus(
 
 export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
   snapshot,
+  sanaaDirect = null,
   compact,
   onAddAlert,
   onToggleAlert,
@@ -210,9 +270,9 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
   onOpenCalendar,
   onToggleManualOffline,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<AlertCategory>('PRICE');
-  const [selectedRule, setSelectedRule] = useState<AlertRuleType>('ABOVE');
-  const [selectedKarat, setSelectedKarat] = useState<number>(21);
+  const [selectedCategory, setSelectedCategory] = useState<AlertCategory>('LOCAL_SANAA');
+  const [selectedRule, setSelectedRule] = useState<AlertRuleType>('LOCAL_ABOVE');
+  const [selectedLocalTarget, setSelectedLocalTarget] = useState<string>('K21');
   const [selectedLeadMinutes, setSelectedLeadMinutes] = useState<15 | 30 | 60>(30);
   const [numericValue, setNumericValue] = useState<string>('');
   const [customTitle, setCustomTitle] = useState<string>('');
@@ -224,6 +284,20 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
       RULE_OPTIONS[selectedCategory].find((r) => r.id === selectedRule) ??
       RULE_OPTIONS[selectedCategory][0],
     [selectedCategory, selectedRule]
+  );
+
+  const previewLocalAssetKey = useMemo(() => {
+    if (selectedRule === 'FX_CHANGE') return ASSET_KEYS.FX_USD_YER;
+    if (selectedLocalTarget === 'POUND') return ASSET_KEYS.SANAA_GOLD_POUND;
+    return ASSET_KEYS.localSanaaKarat(Number(selectedLocalTarget.replace('K', '')) || 21);
+  }, [selectedRule, selectedLocalTarget]);
+
+  const liveSanaaReference = useMemo(
+    () =>
+      selectedCategory === 'LOCAL_SANAA'
+        ? resolveLiveSanaaPrice(previewLocalAssetKey, snapshot, sanaaDirect)
+        : null,
+    [selectedCategory, previewLocalAssetKey, snapshot, sanaaDirect]
   );
 
   const handleCategoryChange = (cat: AlertCategory) => {
@@ -263,9 +337,13 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
       currency = 'YER';
       if (selectedRule === 'FX_CHANGE') {
         assetKey = ASSET_KEYS.FX_USD_YER;
+      } else if (selectedLocalTarget === 'POUND') {
+        assetKey = ASSET_KEYS.SANAA_GOLD_POUND;
+        karat = 21;
       } else {
-        assetKey = ASSET_KEYS.localSanaaKarat(selectedKarat);
-        karat = selectedKarat;
+        const parsedKarat = Number(selectedLocalTarget.replace('K', '')) || 21;
+        assetKey = ASSET_KEYS.localSanaaKarat(parsedKarat);
+        karat = parsedKarat;
       }
       condition = selectedRule === 'LOCAL_BELOW' ? 'BELOW' : 'ABOVE';
     } else if (selectedCategory === 'ANALYSIS') {
@@ -282,9 +360,14 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
       }
     }
 
+    const localTargetLabel =
+      selectedLocalTarget === 'POUND'
+        ? 'الجنيه الذهب – صنعاء'
+        : `عيار ${selectedLocalTarget.replace('K', '')} – صنعاء`;
+
     const defaultTitle =
       selectedCategory === 'LOCAL_SANAA' && selectedRule !== 'FX_CHANGE' && selectedRule !== 'GAP_CHANGE'
-        ? `عيار ${selectedKarat} صنعاء · ${currentRuleMeta.labelAr}`
+        ? `${localTargetLabel} · ${currentRuleMeta.labelAr}`
         : selectedRule === 'CALENDAR_REMINDER'
         ? `تذكير قبل الأحداث الاقتصادية المهمة بـ ${selectedLeadMinutes} دقيقة`
         : currentRuleMeta.labelAr;
@@ -318,9 +401,9 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
   const triggeredCount = useMemo(
     () =>
       alerts.filter(
-        (a) => evaluateAlertLiveStatus(a, snapshot).status === 'TRIGGERED'
+        (a) => evaluateAlertLiveStatus(a, snapshot, sanaaDirect).status === 'TRIGGERED'
       ).length,
-    [alerts, snapshot]
+    [alerts, snapshot, sanaaDirect]
   );
 
   const renderCategoryIcon = (cat: AlertCategory) => {
@@ -355,7 +438,7 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
                 نظام التنبيهات المتكامل
               </h2>
               <p className="mt-1 text-sm text-[#5D5A52] dark:text-[#A5A29B]">
-                أنشئ تنبيهات مخصصة للأسعار العالمية، إشارات التحليل الذكي، الذهب المحلي في صنعاء بكل عياراته، والأخبار والتقويم الاقتصادي — محفوظة محلياً دون أي تنبيهات وهمية مسبقة.
+                أنشئ تنبيهات مخصصة للأسعار العالمية، إشارات التحليل الذكي، الذهب المحلي في اليمن بكل عياراته، والأخبار والتقويم الاقتصادي — محفوظة محلياً دون أي تنبيهات وهمية مسبقة.
               </p>
             </div>
           </div>
@@ -460,7 +543,7 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
             </select>
           </div>
 
-          {/* Local Sana'a Karat Picker when relevant */}
+          {/* Local Sana'a Karat / Gold Pound Picker when relevant */}
           {selectedCategory === 'LOCAL_SANAA' &&
             selectedRule !== 'FX_CHANGE' &&
             selectedRule !== 'GAP_CHANGE' && (
@@ -469,20 +552,26 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
                   htmlFor="alert-karat-select"
                   className="block text-xs font-semibold text-[#3F3D37] dark:text-[#D4D2CB]"
                 >
-                  العيار المستهدف في صنعاء
+                  الصنف المستهدف في صنعاء
                 </label>
                 <select
                   id="alert-karat-select"
-                  value={selectedKarat}
-                  onChange={(e) => setSelectedKarat(Number(e.target.value))}
+                  value={selectedLocalTarget}
+                  onChange={(e) => setSelectedLocalTarget(e.target.value)}
                   className="w-full h-11 px-3 rounded-xl border border-[#D8CEB8] dark:border-[#2A2A34] bg-[#FAF8F4] dark:bg-[#0E0E11] text-sm text-[#141416] dark:text-[#F4F2ED]"
                 >
+                  <option value="POUND">الجنيه الذهب – صنعاء</option>
                   {KARAT_OPTIONS.map((k) => (
-                    <option key={k.karat} value={k.karat}>
+                    <option key={k.karat} value={`K${k.karat}`}>
                       ذهب {k.labelAr} – صنعاء
                     </option>
                   ))}
                 </select>
+                {liveSanaaReference && (
+                  <p className="text-[11px] font-medium text-[#9A7418] dark:text-[#D4AF37]">
+                    السعر الحالي في صنعاء: {formatPrice(liveSanaaReference.priceYer, 'YER')} ({liveSanaaReference.sourceLabel})
+                  </p>
+                )}
               </div>
             )}
 
@@ -614,14 +703,14 @@ export const AlertsSystemView: React.FC<AlertsSystemViewProps> = ({
               لا توجد تنبيهات مضافة بعد
             </p>
             <p className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-              أضف تنبيهك الأول من النموذج أعلاه أو من شاشة التقويم الاقتصادي؛ لا يقوم التطبيق بإنشاء تنبيهات وهمية مسبقاً.
+              أضف تنبيهك الأول لأسعار صنعاء أو العالمي من النموذج أعلاه أو من شاشة التقويم الاقتصادي.
             </p>
           </div>
         ) : (
           <div className="divide-y divide-[#EFE9DC] dark:divide-[#202027] border-t border-[#EFE9DC] dark:border-[#202027]">
             {filteredAlerts.map((alert) => {
               const cat: AlertCategory = alert.category ?? 'PRICE';
-              const evalState = evaluateAlertLiveStatus(alert, snapshot);
+              const evalState = evaluateAlertLiveStatus(alert, snapshot, sanaaDirect);
               const statusColor =
                 evalState.status === 'TRIGGERED'
                   ? 'text-[#15803D] dark:text-[#22C55E]'

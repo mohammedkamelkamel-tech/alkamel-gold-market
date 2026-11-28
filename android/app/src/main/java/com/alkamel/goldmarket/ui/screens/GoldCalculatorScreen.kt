@@ -214,12 +214,23 @@ fun GoldCalculatorScreen(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantics.subtleBorder),
+                border = BorderStroke(
+                    width = if (result.isFromSanaaDirectSource) 1.2.dp else 1.dp,
+                    color = if (result.isFromSanaaDirectSource) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        semantics.subtleBorder
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
-                        text = "النتيجة حسب السوق المحلي – صنعاء",
+                        text = if (result.isFromSanaaDirectSource) {
+                            "النتيجة حسب أسعار صنعاء الفعلية (السوق المحلي)"
+                        } else {
+                            "النتيجة حسب السوق المحلي – اليمن"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -235,10 +246,28 @@ fun GoldCalculatorScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (!result.localSourceNameAr.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "المصدر: ${result.localSourceNameAr} · آخر تحديث: ${formatArabicTimestamp(result.localSourceUpdatedAtMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(14.dp))
                     CalculatorResultRow(
-                        label = "قيمة البيع بالريال (YER)",
+                        label = "سعر الغرام الفعلي (${selectedKarat.labelAr} · بيع / شراء)",
+                        value = if (result.localSellPerGramYer != null || result.localBuyPerGramYer != null) {
+                            "${formatNumber(result.localSellPerGramYer, 0)} / ${formatNumber(result.localBuyPerGramYer, 0)} YER"
+                        } else "—"
+                    )
+                    HorizontalDivider(
+                        color = semantics.subtleBorder,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                    CalculatorResultRow(
+                        label = "إجمالي قيمة البيع بالريال (YER)",
                         value = if (result.localSellTotalYer != null) "${formatNumber(result.localSellTotalYer, 0)} YER" else "—"
                     )
                     HorizontalDivider(
@@ -246,7 +275,7 @@ fun GoldCalculatorScreen(
                         modifier = Modifier.padding(vertical = 10.dp)
                     )
                     CalculatorResultRow(
-                        label = "قيمة الشراء بالريال (YER)",
+                        label = "إجمالي قيمة الشراء بالريال (YER)",
                         value = if (result.localBuyTotalYer != null) "${formatNumber(result.localBuyTotalYer, 0)} YER" else "—"
                     )
                     HorizontalDivider(
@@ -267,27 +296,29 @@ fun GoldCalculatorScreen(
                         label = "الفرق بين البيع والشراء (Spread)",
                         value = if (result.spreadYer != null) {
                             val pctText = if (result.spreadPercent != null) " (${formatNumber(result.spreadPercent, 2)}%)" else ""
-                            "${formatNumber(result.spreadYer, 0)} YER$pctText"
+                            val usdText = if (result.spreadUsd != null) " · $${formatNumber(result.spreadUsd, 2)}" else ""
+                            "${formatNumber(result.spreadYer, 0)} YER$pctText$usdText"
                         } else "—"
                     )
                 }
             }
         }
 
-        // Auto-refresh prices from open web sources
+        // Auto-refresh prices from Global + Sana'a direct sources
         item {
+            val isAnySyncing = snapshot.isSyncing || snapshot.isSyncingSanaaDirect
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "آخر تحديث للبيانات: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+                    text = "آخر تحديث للبيانات: ${formatArabicTimestamp(result.localSourceUpdatedAtMillis ?: snapshot.lastUpdatedAtMillis)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
                     onClick = onRefreshAllMarketData,
-                    enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
+                    enabled = !isAnySyncing && !snapshot.isEffectivelyOffline,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (snapshot.isSyncing) "جاري سحب الأسعار تلقائياً..." else "تحديث الأسعار تلقائياً من مواقع البورصة")
+                    Text(if (isAnySyncing) "جاري تحديث أسعار العالمي وصنعاء..." else "تحديث أسعار العالمي ومصادر صنعاء الآن")
                 }
             }
         }

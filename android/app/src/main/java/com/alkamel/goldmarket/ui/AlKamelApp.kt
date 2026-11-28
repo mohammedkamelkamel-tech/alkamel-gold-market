@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -74,6 +77,7 @@ fun AlKamelApp(
     onToggleManualOffline: (Boolean) -> Unit,
     onSelectProvider: (GoldMarketProvider) -> Unit,
     onRefreshGlobal: () -> Unit,
+    onRefreshSanaaDirect: () -> Unit,
     onSaveSanaaFxRate: (Double) -> Unit,
     onResetSanaaFxToAuto: () -> Unit,
     onSaveManualQuote: (
@@ -252,6 +256,31 @@ fun AlKamelApp(
                             )
                         }
                     },
+                    actions = {
+                        val isAnySyncing = cachedSnapshot.isSyncing || cachedSnapshot.isSyncingSanaaDirect
+                        IconButton(
+                            onClick = onRefreshGlobal,
+                            enabled = !isAnySyncing && !cachedSnapshot.isEffectivelyOffline
+                        ) {
+                            if (isAnySyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "تحديث أسعار العالمي وصنعاء",
+                                    tint = if (cachedSnapshot.isEffectivelyOffline) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -278,7 +307,9 @@ fun AlKamelApp(
                             label = {
                                 Text(
                                     text = section.shortTitleAr,
+                                    style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
@@ -308,7 +339,9 @@ fun AlKamelApp(
                         label = {
                             Text(
                                 text = "المزيد",
+                                style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
@@ -340,6 +373,7 @@ fun AlKamelApp(
                             onToggleManualOffline = onToggleManualOffline,
                             onSelectProvider = onSelectProvider,
                             onRefreshGlobal = onRefreshGlobal,
+                            onRefreshSanaaDirect = onRefreshSanaaDirect,
                             onOpenSanaaFxDialog = { showSanaaFxDialog = true },
                             onOpenRecordQuote = { showRecordQuoteDialog = true },
                             onOpenComparison = { navigateToRoute(AlKamelSection.GLOBAL_VS_LOCAL_ROUTE) },

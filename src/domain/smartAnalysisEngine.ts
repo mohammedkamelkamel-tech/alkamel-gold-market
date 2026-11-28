@@ -889,7 +889,7 @@ export function computeSanaaLocalForecast(params: {
   if (globalOunceUsd === null || sanaaUsdYer === null || sanaaUsdYer <= 0) {
     const missingItems: string[] = [];
     if (globalOunceUsd === null) missingItems.push('السعر العالمي للأونصة XAU/USD');
-    if (sanaaUsdYer === null) missingItems.push('سعر صرف الدولار في صنعاء (USD/YER)');
+    if (sanaaUsdYer === null) missingItems.push('سعر صرف الدولار في اليمن (USD/YER)');
 
     return {
       available: false,
@@ -900,12 +900,12 @@ export function computeSanaaLocalForecast(params: {
       timeframeLabelAr: `${horizonMeta.labelAr} · ${horizonMeta.timeframeHintAr}`,
       factors: [],
       reasonsAr: [
-        `لا يمكن إصدار توقع محلي موثوق لصنعاء بدون: ${missingItems.join(' و ')}.`,
-        'يرجى تحديث السعر العالمي وتسجيل سعر صرف الدولار الميداني في صنعاء لاحتساب النطاق السعري المتوقع دون اختلاق أي أرقام.',
+        `لا يمكن إصدار توقع محلي موثوق لليمن بدون: ${missingItems.join(' و ')}.`,
+        'يرجى تحديث السعر العالمي وتسجيل سعر صرف الدولار الميداني في اليمن لاحتساب النطاق السعري المتوقع دون اختلاق أي أرقام.',
       ],
       karatRanges: [],
       alternativeScenarioAr:
-        'بمجرد تسجيل سعر صرف الدولار في صنعاء وتحديث الأونصة العالمية سيتم تفعيل النطاق السعري التقديري والسيناريو البديل تلقائياً.',
+        'بمجرد تسجيل سعر صرف الدولار في اليمن وتحديث الأونصة العالمية سيتم تفعيل النطاق السعري التقديري والسيناريو البديل تلقائياً.',
       missingDataNoticeAr: `بيانات أساسية مطلوبة: ${missingItems.join(' + ')}.`,
       probabilisticDisclaimerAr: PROBABILISTIC_DISCLAIMER_AR,
     };
@@ -934,7 +934,7 @@ export function computeSanaaLocalForecast(params: {
 
   // 2. Sana'a USD Exchange Rate
   factors.push({
-    titleAr: '2. سعر الدولار في صنعاء (USD/YER)',
+    titleAr: '2. سعر الدولار في اليمن (USD/YER)',
     valueAr: `${sanaaUsdYer.toLocaleString('en-US')} ر.ي ${sanaaFxRec?.isConfirmed ? '(مؤكد)' : '(مرجعي)'}`,
     impactLabelAr: 'الأساس المباشر لتحويل سعر الغرام العالمي إلى الريال اليمني',
     direction: 'NEUTRAL',
@@ -946,7 +946,7 @@ export function computeSanaaLocalForecast(params: {
     local21Rec?.sellPrice ?? local21Rec?.spotPrice ?? local21Rec?.buyPrice ?? null;
   const isLocal21Confirmed = Boolean(local21Rec?.isConfirmed && local21Ref !== null);
   factors.push({
-    titleAr: '3. السعر المحلي الحالي في صنعاء (عيار 21)',
+    titleAr: '3. السعر المحلي الحالي في اليمن (عيار 21)',
     valueAr:
       local21Ref !== null
         ? `${fmtYer(local21Ref)} ${isLocal21Confirmed ? '(مؤكد من السوق)' : '(مرجعي)'}`
@@ -970,7 +970,7 @@ export function computeSanaaLocalForecast(params: {
     }
   }
   factors.push({
-    titleAr: '4. تغير سعر الصرف في صنعاء',
+    titleAr: '4. تغير سعر الصرف في اليمن',
     valueAr:
       fxChangePct !== null
         ? `${fxChangePct >= 0 ? '+' : ''}${fxChangePct.toFixed(2)}%`
@@ -993,7 +993,7 @@ export function computeSanaaLocalForecast(params: {
       : 0;
   localScoreBias += demandBias;
   factors.push({
-    titleAr: '5. العرض والطلب المحلي في صنعاء',
+    titleAr: '5. العرض والطلب المحلي في اليمن',
     valueAr:
       context.supplyDemand === 'HIGH_DEMAND'
         ? 'طلب محلي مرتفع (مواسم/شراء نشط)'
@@ -1036,7 +1036,7 @@ export function computeSanaaLocalForecast(params: {
         ? 'فجوة محلية مرتفعة قد تبطئ وتيرة الصعود الإضافي'
         : gapPct < 1
         ? 'فجوة ضيقة تجعل السوق المحلي سريع الاستجابة لأي صعود عالمي'
-        : 'فجوة طبيعية ضمن هوامش السوق المعتادة في صنعاء',
+        : 'فجوة طبيعية ضمن هوامش السوق المعتادة في اليمن',
     direction: gapDir,
   });
 
@@ -1152,20 +1152,20 @@ export function computeSanaaLocalForecast(params: {
 
   const k21 = karatRanges[1];
   const reasonsAr: string[] = [
-    `السعر العالمي للأونصة عند ${fmtUsd(globalOunceUsd)} (${globalReport ? globalReport.forecastTypeLabelAr : 'مرجعي'}) يشكل المحرك الأساسي لتسعير الخام في صنعاء.`,
-    `سعر صرف الدولار في صنعاء المسجّل حالياً هو ${sanaaUsdYer.toLocaleString('en-US')} ر.ي${fxChangePct !== null ? ` بتغير ${fxChangePct >= 0 ? '+' : ''}${fxChangePct.toFixed(2)}%` : ''}.`,
+    `السعر العالمي للأونصة عند ${fmtUsd(globalOunceUsd)} (${globalReport ? globalReport.forecastTypeLabelAr : 'مرجعي'}) يشكل المحرك الأساسي لتسعير الخام في اليمن.`,
+    `سعر صرف الدولار في اليمن المسجّل حالياً هو ${sanaaUsdYer.toLocaleString('en-US')} ر.ي${fxChangePct !== null ? ` بتغير ${fxChangePct >= 0 ? '+' : ''}${fxChangePct.toFixed(2)}%` : ''}.`,
     comparison21.differencePercent !== null
       ? `الفجوة السعرية الحالية لعيار 21 بين العالمي والمحلي تبلغ ${comparison21.differencePercent >= 0 ? '+' : ''}${comparison21.differencePercent.toFixed(2)}% وتؤثر على سرعة استجابة المحلات.`
-      : 'لا تتوفر حالياً أسعار محلات مؤكدة لعيار 21؛ لذلك يعتمد النطاق على السعر الخام المحسوب من العالمي وصرف صنعاء.',
+      : 'لا تتوفر حالياً أسعار محلات مؤكدة لعيار 21؛ لذلك يعتمد النطاق على السعر الخام المحسوب من العالمي وصرف اليمن.',
     `تم احتساب النطاق السعري لعيار 21 بين ${fmtYer(k21.expectedMinYer)} و${fmtYer(k21.expectedMaxYer)} للغرام الخام (مع هامش مصنعية مستقل قدره ${fmtYer(makingFee)}/غرام).`,
   ];
 
   const alternativeScenarioAr =
     direction === 'BULLISH'
-      ? `السيناريو البديل لصنعاء: في حال تراجع الأونصة العالمية أسفل نقطة الإلغاء (${globalReport?.invalidationPriceUsd ? fmtUsd(globalReport.invalidationPriceUsd) : 'الدعم الأول'}) أو انخفاض سعر صرف الدولار في صنعاء بنسبة 1%–2%، يُتوقع تراجع عيار 21 نحو الحد الأدنى ${fmtYer(k21.expectedMinYer * 0.985)} أو أقل.`
+      ? `السيناريو البديل لليمن: في حال تراجع الأونصة العالمية أسفل نقطة الإلغاء (${globalReport?.invalidationPriceUsd ? fmtUsd(globalReport.invalidationPriceUsd) : 'الدعم الأول'}) أو انخفاض سعر صرف الدولار في اليمن بنسبة 1%–2%، يُتوقع تراجع عيار 21 نحو الحد الأدنى ${fmtYer(k21.expectedMinYer * 0.985)} أو أقل.`
       : direction === 'BEARISH'
-      ? `السيناريو البديل لصنعاء: في حال ارتداد الأونصة عالمياً أو ارتفاع مفاجئ في سعر صرف الدولار في صنعاء أو زيادة الطلب الموسمي، قد يرتد عيار 21 صعوداً متجاوزاً ${fmtYer(k21.expectedMaxYer)}.`
-      : `السيناريو البديل لصنعاء: أي تحرك يتجاوز 1% في سعر صرف الدولار بصنعاء أو اختراق حاد للأونصة عالمياً سيُخرج السوق المحلي من نطاق الاستقرار (${fmtYer(k21.expectedMinYer)} – ${fmtYer(k21.expectedMaxYer)}).`;
+      ? `السيناريو البديل لليمن: في حال ارتداد الأونصة عالمياً أو ارتفاع مفاجئ في سعر صرف الدولار في اليمن أو زيادة الطلب الموسمي، قد يرتد عيار 21 صعوداً متجاوزاً ${fmtYer(k21.expectedMaxYer)}.`
+      : `السيناريو البديل لليمن: أي تحرك يتجاوز 1% في سعر صرف الدولار في اليمن أو اختراق حاد للأونصة عالمياً سيُخرج السوق المحلي من نطاق الاستقرار (${fmtYer(k21.expectedMinYer)} – ${fmtYer(k21.expectedMaxYer)}).`;
 
   return {
     available: true,
@@ -1179,7 +1179,7 @@ export function computeSanaaLocalForecast(params: {
     karatRanges,
     alternativeScenarioAr,
     missingDataNoticeAr: !isLocal21Confirmed
-      ? 'تنبيه: السعر المحلي المرجعي محسوب من العالمي وسعر صرف صنعاء لعدم تسجيل سعر محلات مؤكد حالياً.'
+      ? 'تنبيه: السعر المحلي المرجعي محسوب من العالمي وسعر صرف اليمن لعدم تسجيل سعر محلات مؤكد حالياً.'
       : null,
     probabilisticDisclaimerAr: PROBABILISTIC_DISCLAIMER_AR,
   };

@@ -136,7 +136,7 @@ fun MarketForecastsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "توقعات السوق (الذهب المحلي في صنعاء والعالمي)",
+                    text = "توقعات السوق (الذهب المحلي في اليمن والعالمي)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -171,7 +171,7 @@ fun MarketForecastsScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("معطيات السوق المحلي في صنعاء", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("معطيات السوق المحلي في اليمن", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text("العرض والطلب المحلي:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LocalSupplyDemand.entries.forEach { s ->
@@ -200,7 +200,7 @@ fun MarketForecastsScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("توقع الذهب المحلي – صنعاء", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("توقع الذهب المحلي – اليمن", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
                     text = sanaaReport.outcomeLabelAr,
                     style = MaterialTheme.typography.headlineSmall,
@@ -225,7 +225,7 @@ fun MarketForecastsScreen(
                         onClick = onRefreshAllMarketData,
                         enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline
                     ) {
-                        Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث بيانات صنعاء والصرف")
+                        Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث بيانات اليمن والصرف")
                     }
                 } else {
                     HorizontalDivider()
@@ -246,7 +246,7 @@ fun MarketForecastsScreen(
                     }
 
                     HorizontalDivider()
-                    Text("العوامل الثمانية للسوق المحلي في صنعاء", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("العوامل الثمانية للسوق المحلي في اليمن", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     sanaaReport.factors.forEach { f ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(f.titleAr, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -255,7 +255,7 @@ fun MarketForecastsScreen(
                     }
 
                     HorizontalDivider()
-                    Text("السيناريو البديل (صنعاء)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("السيناريو البديل (اليمن)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text(sanaaReport.alternativeScenarioAr, style = MaterialTheme.typography.bodySmall)
                 }
 

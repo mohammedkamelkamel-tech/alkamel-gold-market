@@ -96,14 +96,14 @@ class GoldWebScraperRepository {
             effectiveFx = userManualSanaaFx
             fxSell = userManualSanaaFx
             fxConfirmed = true
-            fxSource = "سعر صرف صنعاء المحدد يدوياً"
+            fxSource = "سعر صرف اليمن المحدد يدوياً"
         } else {
             val fxScrape = scrapeSanaaUsdToYerRate()
             effectiveFx = fxScrape?.rate
             fxBuy = fxScrape?.buy
             fxSell = fxScrape?.sell
             fxConfirmed = fxScrape?.isConfirmed ?: false
-            fxSource = fxScrape?.sourceLabelAr ?: "غير متاح تلقائياً — يُنصح بتحديد سعر الدولار في صنعاء"
+            fxSource = fxScrape?.sourceLabelAr ?: "غير متاح تلقائياً — يُنصح بتحديد سعر الدولار في اليمن"
         }
 
         // Step B: Scrape published Yemen gold tables ONLY when manual FX is not overriding them,
@@ -158,7 +158,7 @@ class GoldWebScraperRepository {
                     sellYer = null,
                     isConfirmed = false,
                     sourceLabelAr = if (hasManualFx) {
-                        "محسوب وفق سعر صرف صنعاء المحدد يدوياً ($ESTIMATED_MARKET_LABEL_AR)"
+                        "محسوب وفق سعر صرف اليمن المحدد يدوياً ($ESTIMATED_MARKET_LABEL_AR)"
                     } else {
                         ESTIMATED_MARKET_LABEL_AR
                     }
@@ -168,7 +168,7 @@ class GoldWebScraperRepository {
 
         if (quotes.isEmpty() && effectiveFx == null) {
             return@withContext Result.failure(
-                IllegalStateException("تعذر سحب سعر الصرف الفعلي لصنعاء تلقائياً. يمكنك تحديد سعر الدولار في صنعاء مباشرة من زر التحديد اليدوي.")
+                IllegalStateException("تعذر سحب سعر الصرف الفعلي في اليمن تلقائياً. يمكنك تحديد سعر الدولار في اليمن مباشرة من زر التحديد اليدوي.")
             )
         }
 
@@ -547,11 +547,11 @@ class GoldWebScraperRepository {
 
     private fun scrapeSanaaUsdToYerRate(): ScrapedFxInfo? {
         val candidates = listOf(
-            "ye-rial.com (صرف صنعاء)" to "https://ye-rial.com/",
-            "exrye.com (صرف صنعاء)" to "https://exrye.com/",
-            "المهرية نت (صرف صنعاء)" to "https://almahriah.net/",
-            "2dec.net (صرف صنعاء)" to "https://2dec.net/rate.html",
-            "Yemen-Exchange (صرف صنعاء)" to "https://yemen-exchange.com/"
+            "ye-rial.com (صرف اليمن)" to "https://ye-rial.com/",
+            "exrye.com (صرف اليمن)" to "https://exrye.com/",
+            "المهرية نت (صرف اليمن)" to "https://almahriah.net/",
+            "2dec.net (صرف اليمن)" to "https://2dec.net/rate.html",
+            "Yemen-Exchange (صرف اليمن)" to "https://yemen-exchange.com/"
         )
 
         for ((label, url) in candidates) {
@@ -779,5 +779,485 @@ class GoldWebScraperRepository {
         return regex.findAll(normalized)
             .mapNotNull { it.value.replace(",", "").toDoubleOrNull() }
             .toList()
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. Independent «صنعاء» Direct Automatic Two-Source Monitor (Jsoup)
+    //    Automatically fetches and parses:
+    //      1) https://boqash.com/prices-gold/
+    //      2) https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33
+    //    Displays real extracted prices & public channel texts with full
+    //    source transparency (source name, timestamp, status) and zero
+    //    fabricated numbers or manual paste steps.
+    // ------------------------------------------------------------------------
+
+    suspend fun scrapeSanaaDirectMarketSources(
+        globalOunceUsd: Double?,
+        fallbackSavedFx: Double? = null
+    ): Result<SanaaDirectMarketSnapshot> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val boqashUrl = "https://boqash.com/prices-gold/"
+        val whatsappUrl = "https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33"
+
+        val statuses = mutableListOf<SanaaSourceCheckStatus>()
+        val bulletins = mutableListOf<SanaaPublishedBulletin>()
+
+        var usdReading: SanaaDirectFxReading? = null
+        var sarReading: SanaaDirectFxReading? = null
+        var goldPoundReading: SanaaDirectCoinReading? = null
+        val directKarats = linkedMapOf<Int, SanaaDirectKaratReading>()
+
+        // --------------------------------------------------------------------
+        // Source 1: https://boqash.com/prices-gold/ (Jsoup HTML table parser)
+        // --------------------------------------------------------------------
+        var boqashReached = false
+        var boqashLatestDate = ""
+        val boqashExtractedNotes = mutableListOf<String>()
+
+        try {
+            val boqashDoc = Jsoup.connect(boqashUrl)
+                .userAgent(USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                .header("Accept-Language", "ar-YE,ar;q=0.9,en-US;q=0.8,en;q=0.7")
+                .timeout(TIMEOUT_MS)
+                .followRedirects(true)
+                .get()
+
+            boqashReached = true
+            var boqashHistoryCount = 0
+
+            val rows = boqashDoc.select("table tbody tr, table tr")
+            for (row in rows) {
+                val cells = row.select("td")
+                if (cells.size < 4) continue
+
+                val attrCity = normalizeArabicDigits(row.attr("data-city")).trim()
+                val attrType = normalizeArabicDigits(row.attr("data-type")).trim()
+
+                val cellType = normalizeArabicDigits(cells[0].text()).trim()
+                val cellCity = normalizeArabicDigits(cells[1].text()).trim()
+                val cityText = attrCity.ifBlank { cellCity }
+                val typeText = attrType.ifBlank { cellType }
+
+                val isSanaa = cityText.contains("صنعاء") || cityText.lowercase().contains("sanaa")
+                if (!isSanaa) continue
+
+                val buyRaw = cells[2].selectFirst(".price-value")?.text() ?: cells[2].text()
+                val sellRaw = cells[3].selectFirst(".price-value")?.text() ?: cells[3].text()
+                val dateText = if (cells.size >= 5) normalizeArabicDigits(cells[4].text()).trim() else ""
+
+                val buyVal = extractNumbers(buyRaw).firstOrNull { it >= 10_000.0 }
+                val sellVal = extractNumbers(sellRaw).firstOrNull { it >= 10_000.0 }
+                if (buyVal == null && sellVal == null) continue
+
+                if (boqashLatestDate.isBlank() && dateText.isNotBlank()) {
+                    boqashLatestDate = dateText
+                }
+
+                val sourceTag = if (dateText.isNotBlank()) "boqash.com · نشرة $dateText" else "boqash.com"
+
+                // Check Gold Pound (الجنيه الذهب)
+                val isGoldPound = typeText.contains("جنيه")
+                if (isGoldPound) {
+                    val validBuy = buyVal?.takeIf { it in 200_000.0..950_000.0 }
+                    val validSell = sellVal?.takeIf { it in 200_000.0..950_000.0 }
+                    if ((validBuy != null || validSell != null) && goldPoundReading == null) {
+                        goldPoundReading = SanaaDirectCoinReading(
+                            titleAr = "الجنيه الذهب – صنعاء",
+                            buyYer = validBuy,
+                            sellYer = validSell,
+                            sourceNameAr = sourceTag,
+                            sourceUrl = boqashUrl,
+                            origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                            updatedAtMillis = now
+                        )
+                        val buyStr = validBuy?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                        val sellStr = validSell?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                        boqashExtractedNotes += "الجنيه الذهب (شراء $buyStr / بيع $sellStr ر.ي)"
+                    }
+                } else {
+                    // Check Gold Karat (عيار 24 / 22 / 21 / 18 / 14 / 12)
+                    val matchedKarat = detectKaratFromLabel(typeText.lowercase())
+                    if (matchedKarat != null) {
+                        val validBuy = buyVal?.takeIf { it in 15_000.0..180_000.0 }
+                        val validSell = sellVal?.takeIf { it in 15_000.0..180_000.0 }
+                        if ((validBuy != null || validSell != null) && !directKarats.containsKey(matchedKarat)) {
+                            directKarats[matchedKarat] = SanaaDirectKaratReading(
+                                karat = matchedKarat,
+                                labelAr = "عيار $matchedKarat – صنعاء",
+                                buyYer = validBuy,
+                                sellYer = validSell,
+                                spotYer = validSell ?: validBuy,
+                                sourceNameAr = sourceTag,
+                                sourceUrl = boqashUrl,
+                                origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                                updatedAtMillis = now
+                            )
+                            val buyStr = validBuy?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                            val sellStr = validSell?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                            boqashExtractedNotes += "عيار $matchedKarat (شراء $buyStr / بيع $sellStr ر.ي)"
+                        }
+                    }
+                }
+
+                // Capture latest 6 published Sana'a price bulletin entries from boqash.com
+                if (boqashHistoryCount < 6) {
+                    val buyStr = buyVal?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                    val sellStr = sellVal?.let { String.format(java.util.Locale.US, "%,.0f", it) } ?: "—"
+                    val displayType = if (isGoldPound) "الجنيه الذهب" else typeText
+                    bulletins += SanaaPublishedBulletin(
+                        titleAr = "صنعاء · $displayType${if (dateText.isNotBlank()) " ($dateText)" else ""}",
+                        snippetAr = "الشراء: $buyStr ريال يمني · البيع: $sellStr ريال يمني",
+                        sourceNameAr = "boqash.com",
+                        sourceUrl = boqashUrl,
+                        publishedTimeAr = dateText.ifBlank { null },
+                        fetchedAtMillis = now
+                    )
+                    boqashHistoryCount++
+                }
+            }
+
+            statuses += SanaaSourceCheckStatus(
+                sourceNameAr = "boqash.com",
+                sourceUrl = boqashUrl,
+                categoryAr = "أسعار الذهب في صنعاء",
+                reached = true,
+                extractedSummaryAr = if (boqashExtractedNotes.isNotEmpty()) {
+                    val datePart = if (boqashLatestDate.isNotBlank()) " · تاريخ النشرة: $boqashLatestDate" else ""
+                    "تم الاستخراج مباشرة: ${boqashExtractedNotes.distinct().joinToString(" · ")}$datePart"
+                } else {
+                    "تم الوصول إلى boqash.com ولم تتضمن الصفحة صفوفاً صريحة لأسعار صنعاء حالياً."
+                },
+                checkedAtMillis = now
+            )
+        } catch (_: Throwable) {
+            statuses += SanaaSourceCheckStatus(
+                sourceNameAr = "boqash.com",
+                sourceUrl = boqashUrl,
+                categoryAr = "أسعار الذهب في صنعاء",
+                reached = false,
+                extractedSummaryAr = "تعذر الاتصال بموقع boqash.com حالياً أو انتهت مهلة الاستجابة.",
+                checkedAtMillis = now
+            )
+        }
+
+        // --------------------------------------------------------------------
+        // Source 2: https://whatsapp.com/channel/0029VamV7ve1yT2Fen5SwI33
+        //   Fetches public channel preview HTML with realistic browser headers,
+        //   parses OpenGraph/meta tags, JSON-LD, and visible text for any
+        //   published prices or channel posts, reporting status transparently.
+        // --------------------------------------------------------------------
+        var waReached = false
+        var waChannelName = "قناة واتساب – سوق صنعاء"
+        val waExtractedNotes = mutableListOf<String>()
+
+        try {
+            val waDoc = Jsoup.connect(whatsappUrl)
+                .userAgent(USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8")
+                .header("Accept-Language", "ar-YE,ar;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Site", "none")
+                .header("Upgrade-Insecure-Requests", "1")
+                .timeout(TIMEOUT_MS)
+                .followRedirects(true)
+                .get()
+
+            waReached = true
+
+            val ogTitle = waDoc.selectFirst("meta[property=og:title]")?.attr("content")?.trim().orEmpty()
+            val pageTitle = waDoc.title().trim()
+            val ogDesc = waDoc.selectFirst("meta[property=og:description]")?.attr("content")?.trim().orEmpty()
+            val metaDesc = waDoc.selectFirst("meta[name=description]")?.attr("content")?.trim().orEmpty()
+
+            val cleanedTitle = ogTitle
+                .ifBlank { pageTitle.replace("- قناة على واتساب", "").replace("WhatsApp Channel", "").trim() }
+                .replace("\u200F", "")
+                .replace("\u200E", "")
+                .trim()
+            if (cleanedTitle.isNotBlank()) {
+                waChannelName = "قناة واتساب ($cleanedTitle)"
+            }
+
+            // Collect candidate public text lines from meta tags, JSON-LD, and visible body text
+            val candidateLines = mutableListOf<String>()
+            if (ogDesc.isNotBlank()) candidateLines += ogDesc
+            if (metaDesc.isNotBlank() && metaDesc != ogDesc) candidateLines += metaDesc
+
+            waDoc.select("script[type=application/ld+json]").forEach { scriptEl ->
+                val rawJson = scriptEl.data().trim()
+                if (rawJson.isNotBlank()) {
+                    runCatching {
+                        val obj = JSONObject(rawJson)
+                        listOf("headline", "description", "text", "articleBody").forEach { key ->
+                            val v = obj.optString(key).trim()
+                            if (v.isNotBlank()) candidateLines += v
+                        }
+                    }
+                }
+            }
+
+            // Strip scripts/styles from a clone to inspect only visible public text
+            val cleanDoc = waDoc.clone()
+            cleanDoc.select("script, style, noscript").remove()
+            cleanDoc.select("p, li, div, span, h1, h2, h3").forEach { el ->
+                val txt = normalizeArabicDigits(el.ownText()).trim()
+                if (txt.length in 6..400) {
+                    candidateLines += txt
+                }
+            }
+
+            // Attempt automatic extraction of any explicit Sana'a gold / FX prices from WhatsApp preview text
+            for (rawLine in candidateLines.distinct()) {
+                val segments = rawLine.split('\n', '•', '|', '—')
+                for (seg in segments) {
+                    val line = normalizeArabicDigits(seg).trim()
+                    if (line.length < 4 || line.length > 320) continue
+                    val lineLower = line.lowercase()
+
+                    // Gold Pound in WhatsApp text
+                    if ((line.contains("جنيه") && line.contains("ذهب")) || line.contains("الجنيه الذهب")) {
+                        val nums = extractNumbers(line).filter { it in 200_000.0..950_000.0 }
+                        if (nums.isNotEmpty()) {
+                            val buy = if (nums.size >= 2) minOf(nums[0], nums[1]) else null
+                            val sell = if (nums.size >= 2) maxOf(nums[0], nums[1]) else nums[0]
+                            if (goldPoundReading == null) {
+                                goldPoundReading = SanaaDirectCoinReading(
+                                    titleAr = "الجنيه الذهب – صنعاء",
+                                    buyYer = buy,
+                                    sellYer = sell,
+                                    sourceNameAr = "$waChannelName · whatsapp.com",
+                                    sourceUrl = whatsappUrl,
+                                    origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                                    updatedAtMillis = now
+                                )
+                            }
+                            waExtractedNotes += "الجنيه الذهب"
+                        }
+                    }
+
+                    // Gold Karats in WhatsApp text
+                    val matchedKarat = detectKaratFromLabel(lineLower)
+                    if (matchedKarat != null) {
+                        val nums = extractNumbers(line).filter { it in 15_000.0..180_000.0 }
+                        if (nums.isNotEmpty()) {
+                            val buy = if (nums.size >= 2) minOf(nums[0], nums[1]) else null
+                            val sell = if (nums.size >= 2) maxOf(nums[0], nums[1]) else nums[0]
+                            if (!directKarats.containsKey(matchedKarat)) {
+                                directKarats[matchedKarat] = SanaaDirectKaratReading(
+                                    karat = matchedKarat,
+                                    labelAr = "عيار $matchedKarat – صنعاء",
+                                    buyYer = buy,
+                                    sellYer = sell,
+                                    spotYer = sell,
+                                    sourceNameAr = "$waChannelName · whatsapp.com",
+                                    sourceUrl = whatsappUrl,
+                                    origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                                    updatedAtMillis = now
+                                )
+                            }
+                            waExtractedNotes += "عيار $matchedKarat"
+                        }
+                    }
+
+                    // USD/YER in WhatsApp text
+                    if (usdReading == null && (line.contains("دولار") || lineLower.contains("usd"))) {
+                        val nums = extractNumbers(line).filter { it in 480.0..650.0 }
+                        if (nums.isNotEmpty()) {
+                            val buy = if (nums.size >= 2) minOf(nums[0], nums[1]) else null
+                            val sell = if (nums.size >= 2) maxOf(nums[0], nums[1]) else nums[0]
+                            usdReading = SanaaDirectFxReading(
+                                pairCode = "USD/YER",
+                                labelAr = "الدولار الأمريكي – صنعاء (USD/YER)",
+                                buyYer = buy,
+                                sellYer = sell,
+                                sourceNameAr = "$waChannelName · whatsapp.com",
+                                sourceUrl = whatsappUrl,
+                                origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                                updatedAtMillis = now
+                            )
+                            waExtractedNotes += "سعر الدولار"
+                        }
+                    }
+
+                    // SAR/YER in WhatsApp text
+                    if (sarReading == null && (line.contains("سعودي") || lineLower.contains("sar"))) {
+                        val nums = extractNumbers(line).filter { it in 125.0..175.0 }
+                        if (nums.isNotEmpty()) {
+                            val buy = if (nums.size >= 2) minOf(nums[0], nums[1]) else null
+                            val sell = if (nums.size >= 2) maxOf(nums[0], nums[1]) else nums[0]
+                            sarReading = SanaaDirectFxReading(
+                                pairCode = "SAR/YER",
+                                labelAr = "الريال السعودي – صنعاء (SAR/YER)",
+                                buyYer = buy,
+                                sellYer = sell,
+                                sourceNameAr = "$waChannelName · whatsapp.com",
+                                sourceUrl = whatsappUrl,
+                                origin = SanaaDataOrigin.DIRECT_LOCAL_SOURCE,
+                                updatedAtMillis = now
+                            )
+                            waExtractedNotes += "سعر السعودي"
+                        }
+                    }
+                }
+            }
+
+            // Always publish the extracted public channel preview description as a bulletin
+            val cleanDesc = ogDesc.ifBlank { metaDesc }
+                .replace("\u200F", "")
+                .replace("\u200E", "")
+                .trim()
+            if (cleanDesc.isNotBlank() || cleanedTitle.isNotBlank()) {
+                bulletins.add(
+                    0,
+                    SanaaPublishedBulletin(
+                        titleAr = if (cleanedTitle.isNotBlank()) "قناة واتساب: $cleanedTitle" else "قناة واتساب – سوق صنعاء",
+                        snippetAr = if (waExtractedNotes.isNotEmpty()) {
+                            "تم استخراج قراءات مباشرة من القناة: ${waExtractedNotes.distinct().joinToString("، ")}. $cleanDesc".take(260)
+                        } else {
+                            cleanDesc.ifBlank {
+                                "تم الوصول لصفحة المعاينة العامة للقناة، ولم تُعرض منشورات الأسعار النصية مباشرة بسبب قيود واتساب ويب."
+                            }.take(260)
+                        },
+                        sourceNameAr = "$waChannelName · whatsapp.com",
+                        sourceUrl = whatsappUrl,
+                        publishedTimeAr = null,
+                        fetchedAtMillis = now
+                    )
+                )
+            }
+
+            statuses += SanaaSourceCheckStatus(
+                sourceNameAr = "$waChannelName · whatsapp.com",
+                sourceUrl = whatsappUrl,
+                categoryAr = "قناة واتساب – صنعاء",
+                reached = true,
+                extractedSummaryAr = if (waExtractedNotes.isNotEmpty()) {
+                    "تم استخراج أسعار مباشرة من القناة: ${waExtractedNotes.distinct().joinToString("، ")}"
+                } else {
+                    "تعذر استخراج أسعار مباشرة من رابط القناة حالياً بسبب قيود صفحة المعاينة العامة في واتساب (تم رصد تعريف القناة فقط: ${cleanedTitle.ifBlank { "قناة واتساب" }}). يعتمد العرض تلقائياً على بيانات boqash.com أو آخر بيانات محفوظة محلياً."
+                },
+                checkedAtMillis = now
+            )
+        } catch (_: Throwable) {
+            statuses += SanaaSourceCheckStatus(
+                sourceNameAr = "قناة واتساب – سوق صنعاء (whatsapp.com)",
+                sourceUrl = whatsappUrl,
+                categoryAr = "قناة واتساب – صنعاء",
+                reached = false,
+                extractedSummaryAr = "تعذر استخراج أسعار مباشرة من رابط القناة حالياً (تعذر الاتصال بصفحة القناة). يعتمد العرض تلقائياً على بيانات boqash.com أو آخر بيانات محفوظة محلياً.",
+                checkedAtMillis = now
+            )
+        }
+
+        // --------------------------------------------------------------------
+        // Assemble FX readings (only if extracted directly from channel)
+        // --------------------------------------------------------------------
+        val fxList = mutableListOf<SanaaDirectFxReading>()
+        if (usdReading != null) fxList += usdReading
+        if (sarReading != null) fxList += sarReading
+
+        // --------------------------------------------------------------------
+        // Assemble all 6 gold karats (24, 22, 21, 18, 14, 12):
+        //   1) Direct reading from boqash.com or WhatsApp channel first.
+        //   2) Proportional transparent estimate from direct boqash.com 21K
+        //      (e.g. k / 21) clearly labeled ESTIMATED_COMPUTED.
+        //   3) Otherwise derived from global ounce * saved FX if available,
+        //      or clearly UNAVAILABLE with zero fabricated prices.
+        // --------------------------------------------------------------------
+        val direct21 = directKarats[21]
+        val effectiveFxRate = usdReading?.sellYer ?: usdReading?.buyYer ?: fallbackSavedFx?.takeIf { it > 0.0 }
+
+        val finalKarats = SUPPORTED_KARATS.map { k ->
+            val direct = directKarats[k]
+            if (direct != null) {
+                direct
+            } else if (direct21 != null && (direct21.buyYer != null || direct21.sellYer != null || direct21.spotYer != null)) {
+                val factor = k.toDouble() / 21.0
+                val estBuy = direct21.buyYer?.times(factor)
+                val estSell = direct21.sellYer?.times(factor)
+                val estSpot = estSell ?: estBuy ?: direct21.spotYer?.times(factor)
+                SanaaDirectKaratReading(
+                    karat = k,
+                    labelAr = "عيار $k – صنعاء",
+                    buyYer = estBuy,
+                    sellYer = estSell,
+                    spotYer = estSpot,
+                    sourceNameAr = "محسوب تقديرياً من عيار 21 المنشور في boqash.com",
+                    sourceUrl = boqashUrl,
+                    origin = SanaaDataOrigin.ESTIMATED_COMPUTED,
+                    updatedAtMillis = now
+                )
+            } else if (globalOunceUsd != null && globalOunceUsd > 0.0 && effectiveFxRate != null && effectiveFxRate > 0.0) {
+                val gramUsd = (globalOunceUsd / TROY_OUNCE_GRAMS) * (k.toDouble() / 24.0)
+                val computedYer = gramUsd * effectiveFxRate
+                SanaaDirectKaratReading(
+                    karat = k,
+                    labelAr = "عيار $k – صنعاء",
+                    buyYer = null,
+                    sellYer = null,
+                    spotYer = computedYer,
+                    sourceNameAr = "محسوب تقديرياً من الأونصة العالمية × سعر الصرف المحفوظ",
+                    sourceUrl = null,
+                    origin = SanaaDataOrigin.ESTIMATED_COMPUTED,
+                    updatedAtMillis = now
+                )
+            } else {
+                SanaaDirectKaratReading(
+                    karat = k,
+                    labelAr = "عيار $k – صنعاء",
+                    buyYer = null,
+                    sellYer = null,
+                    spotYer = null,
+                    sourceNameAr = "غير متوفر حالياً من مصدر مؤكد",
+                    sourceUrl = null,
+                    origin = SanaaDataOrigin.UNAVAILABLE,
+                    updatedAtMillis = now
+                )
+            }
+        }
+
+        val hasDirectData = directKarats.isNotEmpty() || goldPoundReading != null
+        val primarySource = when {
+            boqashExtractedNotes.isNotEmpty() && waExtractedNotes.isNotEmpty() -> "boqash.com + $waChannelName"
+            boqashExtractedNotes.isNotEmpty() -> if (boqashLatestDate.isNotBlank()) "boqash.com (نشرة $boqashLatestDate)" else "boqash.com"
+            waExtractedNotes.isNotEmpty() -> "$waChannelName · whatsapp.com"
+            boqashReached -> "boqash.com"
+            waReached -> "$waChannelName · whatsapp.com"
+            else -> "boqash.com + قناة واتساب"
+        }
+
+        val overallStatus = when {
+            boqashExtractedNotes.isNotEmpty() && waExtractedNotes.isNotEmpty() ->
+                "تم الجلب التلقائي بنجاح من boqash.com وقناة واتساب ($waChannelName)"
+            boqashExtractedNotes.isNotEmpty() ->
+                "تم استخراج أسعار صنعاء مباشرة من boqash.com · تعذر استخراج أسعار صريحة من رابط قناة واتساب حالياً"
+            waExtractedNotes.isNotEmpty() ->
+                "تم استخراج أسعار صنعاء مباشرة من $waChannelName"
+            boqashReached || waReached ->
+                "تم فحص المصدرين ولم تتوفر أسعار مباشرة صريحة حالياً — لا تُختلق أي أرقام"
+            else ->
+                "تعذر الاتصال بالمصدرين حالياً — تُعرض آخر بيانات محفوظة محلياً إن وجدت"
+        }
+
+        if (!hasDirectData && !boqashReached && !waReached) {
+            return@withContext Result.failure(
+                IllegalStateException("تعذر الاتصال بـ boqash.com ورابط قناة واتساب حالياً. يعرض التطبيق آخر بيانات محفوظة محلياً.")
+            )
+        }
+
+        Result.success(
+            SanaaDirectMarketSnapshot(
+                fetchedAtMillis = now,
+                isFromOfflineCache = false,
+                overallStatusAr = overallStatus,
+                primarySourceNameAr = primarySource,
+                fxReadings = fxList,
+                karatReadings = finalKarats,
+                coinReadings = listOfNotNull(goldPoundReading),
+                bulletins = bulletins.distinctBy { "${it.titleAr}|${it.snippetAr}" }.take(10),
+                sourceStatuses = statuses
+            )
+        )
     }
 }

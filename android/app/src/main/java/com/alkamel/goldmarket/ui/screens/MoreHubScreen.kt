@@ -84,7 +84,7 @@ fun MoreHubScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CurrencyExchange,
-                            contentDescription = "تحديد سعر الدولار (صنعاء – YER)",
+                            contentDescription = "تحديد سعر الدولار (اليمن – YER)",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(11.dp)
                         )
@@ -92,7 +92,7 @@ fun MoreHubScreen(
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "تحديد سعر الدولار (صنعاء – YER)",
+                            text = "تحديد سعر الدولار (اليمن – YER)",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -103,14 +103,14 @@ fun MoreHubScreen(
                                 val modeLabel = if (snapshot.isManualSanaaFxActive) "محدد يدوياً" else "تحديث تلقائي"
                                 "السعر المعتمد الآن: ${formatNumber(sanaaFxRate, 2)} ر.ي ($modeLabel) — اضغط للتعديل أو العودة للتلقائي"
                             } else {
-                                "أدخل سعر الصرف الفعلي في صنعاء (مثلاً 535 ر.ي) لحساب أسعار الذهب المحلي والحاسبة فوراً."
+                                "أدخل سعر الصرف الفعلي في اليمن (مثلاً 535 ر.ي) لحساب أسعار الذهب المحلي والحاسبة فوراً."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "ملاحظة: أسعار الذهب المحسوبة لصنعاء تقديرية وليست سعراً مؤكداً من محلات الذهب · آخر تحديث: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+                            text = "ملاحظة: أسعار الذهب المحسوبة لليمن تقديرية وليست سعراً مؤكداً من محلات الذهب · آخر تحديث: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = semantics.neutralWarning
                         )
@@ -161,7 +161,7 @@ fun MoreHubScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "شرح مبسّط لأقسام التطبيق، ضبط سعر الدولار في صنعاء، وقراءة إشارات الشراء والبيع.",
+                            text = "شرح مبسّط لأقسام التطبيق، ضبط سعر الدولار في اليمن، وقراءة إشارات الشراء والبيع.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -185,7 +185,7 @@ fun MoreHubScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "تصفح الأقسام الـ 17 المنظمة حسب وظيفتها في منصة الكامل – بورصة الذهب.",
+                    text = "تصفح الأقسام الـ 18 المنظمة حسب وظيفتها في منصة الكامل – بورصة الذهب.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

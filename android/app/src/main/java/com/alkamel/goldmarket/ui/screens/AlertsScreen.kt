@@ -37,15 +37,147 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.alkamel.goldmarket.core.theme.LocalAlKamelSemanticColors
 import com.alkamel.goldmarket.data.local.entity.PriceAlertEntity
+import com.alkamel.goldmarket.data.remote.SanaaDataOrigin
 import com.alkamel.goldmarket.data.repository.AssetKeys
 import com.alkamel.goldmarket.data.repository.CachedMarketSnapshot
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.formatNumber
 
 private enum class AlertTab(val labelAr: String) {
+    LOCAL_SANAA("أسعار صنعاء (ريال يمني)"),
     PRICE("الأسعار العالمية"),
     ANALYSIS("التحليل والإشارات"),
-    LOCAL_SANAA("محلي صنعاء"),
     NEWS_CALENDAR("الأخبار والتقويم")
+}
+
+private enum class AlertLiveStatus {
+    TRIGGERED,
+    MONITORING,
+    WAITING_DATA,
+    PAUSED
+}
+
+private data class EvaluatedAlertState(
+    val status: AlertLiveStatus,
+    val labelAr: String
+)
+
+private fun resolveCurrentSanaaPriceYer(
+    assetKey: String,
+    snapshot: CachedMarketSnapshot
+): Pair<Double, String>? {
+    val sanaaDirect = snapshot.sanaaDirectSnapshot
+    if (assetKey == AssetKeys.SANAA_GOLD_POUND) {
+        val coin = sanaaDirect?.coinReadings?.firstOrNull {
+            it.origin != SanaaDataOrigin.UNAVAILABLE && (it.sellYer != null || it.buyYer != null)
+        }
+        val coinPrice = coin?.sellYer ?: coin?.buyYer
+        if (coinPrice != null && coinPrice > 0.0) {
+            return coinPrice to coin.sourceNameAr
+        }
+        return null
+    }
+
+    if (assetKey == AssetKeys.FX_USD_YER) {
+        val directFx = sanaaDirect?.fxReadings?.firstOrNull {
+            it.pairCode == "USD_YER" && (it.sellYer != null || it.buyYer != null)
+        }
+        val savedFx = snapshot.priceByKey(AssetKeys.FX_USD_YER)
+        val fxVal = savedFx?.spotPrice ?: directFx?.sellYer ?: directFx?.buyYer
+        if (fxVal != null && fxVal > 0.0) {
+            val src = savedFx?.sourceLabel ?: directFx?.sourceNameAr ?: "صنعاء"
+            return fxVal to src
+        }
+        return null
+    }
+
+    val karatNum = assetKey.removePrefix("SANAA_K").toIntOrNull()
+    if (karatNum != null) {
+        val directReading = sanaaDirect?.karatReadings?.firstOrNull {
+            it.karat == karatNum &&
+                it.origin != SanaaDataOrigin.UNAVAILABLE &&
+                (it.sellYer != null || it.spotYer != null || it.buyYer != null)
+        }
+        val directPrice = directReading?.sellYer ?: directReading?.spotYer ?: directReading?.buyYer
+        if (directPrice != null && directPrice > 0.0) {
+            return directPrice to directReading.sourceNameAr
+        }
+    }
+
+    val saved = snapshot.priceByKey(assetKey)
+    val savedPrice = saved?.sellPrice ?: saved?.spotPrice ?: saved?.buyPrice
+    if (savedPrice != null && savedPrice > 0.0) {
+        return savedPrice to saved.sourceLabel
+    }
+    return null
+}
+
+private fun evaluateAlertLive(
+    alert: PriceAlertEntity,
+    snapshot: CachedMarketSnapshot
+): EvaluatedAlertState {
+    if (!alert.isEnabled) {
+        return EvaluatedAlertState(AlertLiveStatus.PAUSED, "متوقف مؤقتاً")
+    }
+
+    val cond = alert.condition
+    if (cond == "LOCAL:ABOVE" || cond == "LOCAL:BELOW") {
+        val resolved = resolveCurrentSanaaPriceYer(alert.assetKey, snapshot)
+            ?: return EvaluatedAlertState(AlertLiveStatus.WAITING_DATA, "بانتظار تحديث سعر صنعاء لهذا الصنف")
+        val (currentYer, srcName) = resolved
+        val met = if (cond == "LOCAL:ABOVE") currentYer >= alert.targetPrice else currentYer <= alert.targetPrice
+        return if (met) {
+            EvaluatedAlertState(
+                AlertLiveStatus.TRIGGERED,
+                "تم الوصول للسعر المستهدف ✓ · الحالي ${formatNumber(currentYer, 0)} YER ($srcName)"
+            )
+        } else {
+            EvaluatedAlertState(
+                AlertLiveStatus.MONITORING,
+                "قيد المراقبة · سعر صنعاء الحالي ${formatNumber(currentYer, 0)} YER"
+            )
+        }
+    }
+
+    if (cond == "LOCAL:FX_CHANGE") {
+        val resolved = resolveCurrentSanaaPriceYer(AssetKeys.FX_USD_YER, snapshot)
+            ?: return EvaluatedAlertState(AlertLiveStatus.WAITING_DATA, "بانتظار سعر صرف الدولار في صنعاء")
+        val (currentFx, _) = resolved
+        val met = currentFx >= alert.targetPrice
+        return if (met) {
+            EvaluatedAlertState(AlertLiveStatus.TRIGGERED, "تم الوصول لسعر الصرف ✓ · الحالي ${formatNumber(currentFx, 0)} YER")
+        } else {
+            EvaluatedAlertState(AlertLiveStatus.MONITORING, "قيد المراقبة · الصرف الحالي ${formatNumber(currentFx, 0)} YER")
+        }
+    }
+
+    if (cond == "PRICE:ABOVE" || cond == "PRICE:BELOW" || cond == "PRICE:BREAK_SUPPORT" || cond == "PRICE:BREAK_RESISTANCE") {
+        val xau = snapshot.priceByKey(AssetKeys.GLOBAL_XAU_USD)?.spotPrice
+            ?: return EvaluatedAlertState(AlertLiveStatus.WAITING_DATA, "بانتظار السعر العالمي للأونصة")
+        val met = if (cond == "PRICE:ABOVE" || cond == "PRICE:BREAK_RESISTANCE") {
+            xau >= alert.targetPrice
+        } else {
+            xau <= alert.targetPrice
+        }
+        return if (met) {
+            EvaluatedAlertState(AlertLiveStatus.TRIGGERED, "تحقق الشرط ✓ · السعر العالمي $${formatNumber(xau, 2)}")
+        } else {
+            EvaluatedAlertState(AlertLiveStatus.MONITORING, "قيد المراقبة · العالمي $${formatNumber(xau, 2)}")
+        }
+    }
+
+    if (cond == "PRICE:PCT_UP" || cond == "PRICE:PCT_DOWN") {
+        val pct = snapshot.priceByKey(AssetKeys.GLOBAL_XAU_USD)?.changePercent
+            ?: return EvaluatedAlertState(AlertLiveStatus.WAITING_DATA, "بانتظار نسبة التغير اليومية")
+        val met = if (cond == "PRICE:PCT_UP") pct >= alert.targetPrice else pct <= -kotlin.math.abs(alert.targetPrice)
+        return if (met) {
+            EvaluatedAlertState(AlertLiveStatus.TRIGGERED, "تحقق شرط النسبة ✓ (${formatNumber(pct, 2)}%)")
+        } else {
+            EvaluatedAlertState(AlertLiveStatus.MONITORING, "قيد المراقبة · التغير الحالي ${formatNumber(pct, 2)}%")
+        }
+    }
+
+    return EvaluatedAlertState(AlertLiveStatus.MONITORING, "مفعّل وقيد المراقبة المستمرة")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -58,17 +190,25 @@ fun AlertsScreen(
     onOpenCalendar: () -> Unit
 ) {
     val semantics = LocalAlKamelSemanticColors.current
-    var selectedTab by remember { mutableStateOf(AlertTab.PRICE) }
-    var selectedRuleCode by remember { mutableStateOf("PRICE:ABOVE") }
+    var selectedTab by remember { mutableStateOf(AlertTab.LOCAL_SANAA) }
+    var selectedRuleCode by remember { mutableStateOf("LOCAL:ABOVE") }
     var selectedKarat by remember { mutableIntStateOf(21) }
+    var isGoldPoundSelected by remember { mutableStateOf(false) }
     var numericInput by remember { mutableStateOf("") }
     var customTitle by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val rulesForTab: List<Triple<String, String, Boolean>> = when (selectedTab) {
+        AlertTab.LOCAL_SANAA -> listOf(
+            Triple("LOCAL:ABOVE", "ارتفاع السعر في صنعاء إلى أو فوق (YER)", true),
+            Triple("LOCAL:BELOW", "هبوط السعر في صنعاء إلى أو دون (YER)", true),
+            Triple("LOCAL:FX_CHANGE", "وصول سعر صرف الدولار في صنعاء إلى (YER)", true),
+            Triple("LOCAL:PCT_MOVE", "تغير محلي بنسبة (%)", true),
+            Triple("LOCAL:GAP_CHANGE", "تغير الفجوة بين العالمي وصنعاء (%)", true)
+        )
         AlertTab.PRICE -> listOf(
-            Triple("PRICE:ABOVE", "وصول أو تجاوز السعر ($)", true),
-            Triple("PRICE:BELOW", "هبوط السعر إلى أو دون ($)", true),
+            Triple("PRICE:ABOVE", "وصول أو تجاوز السعر العالمي ($)", true),
+            Triple("PRICE:BELOW", "هبوط السعر العالمي إلى أو دون ($)", true),
             Triple("PRICE:PCT_UP", "صعود يومي بنسبة (%)", true),
             Triple("PRICE:PCT_DOWN", "هبوط يومي بنسبة (%)", true),
             Triple("PRICE:BREAK_SUPPORT", "كسر مستوى دعم ($)", true),
@@ -81,13 +221,6 @@ fun AlertsScreen(
             Triple("ANALYSIS:INDICATOR_CONFLICT", "تعارض المؤشرات الفنية", false),
             Triple("ANALYSIS:FORECAST_INVALIDATED", "إلغاء التوقع السابق ($)", true)
         )
-        AlertTab.LOCAL_SANAA -> listOf(
-            Triple("LOCAL:ABOVE", "سعر العيار أعلى من (YER)", true),
-            Triple("LOCAL:BELOW", "سعر العيار أدنى من (YER)", true),
-            Triple("LOCAL:PCT_MOVE", "تغير محلي بنسبة (%)", true),
-            Triple("LOCAL:FX_CHANGE", "تغير سعر صرف الدولار صنعاء (YER)", true),
-            Triple("LOCAL:GAP_CHANGE", "تغير الفجوة بين العالمي والمحلي (%)", true)
-        )
         AlertTab.NEWS_CALENDAR -> listOf(
             Triple("NEWS:HIGH_IMPACT", "الأخبار الاقتصادية القوية", false),
             Triple("CALENDAR:15M", "تذكير قبل الأحداث بـ 15 دقيقة", false),
@@ -97,6 +230,14 @@ fun AlertsScreen(
     }
 
     val activeRule = rulesForTab.firstOrNull { it.first == selectedRuleCode } ?: rulesForTab.first()
+    val previewSanaaKey = when {
+        activeRule.first == "LOCAL:FX_CHANGE" -> AssetKeys.FX_USD_YER
+        isGoldPoundSelected -> AssetKeys.SANAA_GOLD_POUND
+        else -> AssetKeys.localSanaaKarat(selectedKarat)
+    }
+    val liveSanaaReference = resolveCurrentSanaaPriceYer(previewSanaaKey, snapshot)
+    val evaluatedAlerts = snapshot.alerts.map { it to evaluateAlertLive(it, snapshot) }
+    val triggeredCount = evaluatedAlerts.count { it.second.status == AlertLiveStatus.TRIGGERED }
 
     Column(
         modifier = Modifier
@@ -122,7 +263,7 @@ fun AlertsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "تنبيهات الأسعار العالمية، إشارات التحليل، الذهب المحلي في صنعاء لكل عيار، والأخبار والتقويم الاقتصادي — محفوظة على جهازك دون أي تنبيهات وهمية.",
+                    text = "مراقبة فورية لأسعار الذهب والجنيه الذهب في صنعاء بالريال اليمني والأسعار العالمية بالدولار — مربوطة تلقائياً بآخر تحديث من مصادر صنعاء.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -137,9 +278,9 @@ fun AlertsScreen(
                             onClick = {
                                 selectedTab = tab
                                 selectedRuleCode = when (tab) {
+                                    AlertTab.LOCAL_SANAA -> "LOCAL:ABOVE"
                                     AlertTab.PRICE -> "PRICE:ABOVE"
                                     AlertTab.ANALYSIS -> "ANALYSIS:STRONG_BULLISH"
-                                    AlertTab.LOCAL_SANAA -> "LOCAL:ABOVE"
                                     AlertTab.NEWS_CALENDAR -> "NEWS:HIGH_IMPACT"
                                 }
                                 errorText = null
@@ -166,22 +307,49 @@ fun AlertsScreen(
                     activeRule.first != "LOCAL:FX_CHANGE" &&
                     activeRule.first != "LOCAL:GAP_CHANGE"
                 ) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(24, 22, 21, 18, 14, 12).forEach { karat ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = isGoldPoundSelected,
+                            onClick = { isGoldPoundSelected = true },
+                            label = { Text("الجنيه الذهب – صنعاء") }
+                        )
+                        listOf(21, 24, 18, 22, 14, 12).forEach { karat ->
                             FilterChip(
-                                selected = selectedKarat == karat,
-                                onClick = { selectedKarat = karat },
-                                label = { Text("عيار $karat") }
+                                selected = !isGoldPoundSelected && selectedKarat == karat,
+                                onClick = {
+                                    isGoldPoundSelected = false
+                                    selectedKarat = karat
+                                },
+                                label = { Text("عيار $karat – صنعاء") }
                             )
                         }
                     }
+                }
+
+                if (selectedTab == AlertTab.LOCAL_SANAA && liveSanaaReference != null) {
+                    Text(
+                        text = "السعر الحالي المرجعي في صنعاء: ${formatNumber(liveSanaaReference.first, 0)} YER (${liveSanaaReference.second})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
 
                 if (activeRule.third) {
                     OutlinedTextField(
                         value = numericInput,
                         onValueChange = { numericInput = it },
-                        label = { Text("القيمة المستهدفة") },
+                        label = {
+                            Text(
+                                if (selectedTab == AlertTab.LOCAL_SANAA && activeRule.first != "LOCAL:PCT_MOVE" && activeRule.first != "LOCAL:GAP_CHANGE") {
+                                    "السعر المستهدف بالريال اليمني (YER)"
+                                } else {
+                                    "القيمة المستهدفة"
+                                }
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -214,15 +382,18 @@ fun AlertsScreen(
                                 val assetKey = when (selectedTab) {
                                     AlertTab.PRICE -> AssetKeys.GLOBAL_XAU_USD
                                     AlertTab.ANALYSIS -> "ANALYSIS_XAU_USD"
-                                    AlertTab.LOCAL_SANAA ->
-                                        if (activeRule.first == "LOCAL:FX_CHANGE") AssetKeys.FX_USD_YER
-                                        else AssetKeys.localSanaaKarat(selectedKarat)
+                                    AlertTab.LOCAL_SANAA -> when {
+                                        activeRule.first == "LOCAL:FX_CHANGE" -> AssetKeys.FX_USD_YER
+                                        isGoldPoundSelected -> AssetKeys.SANAA_GOLD_POUND
+                                        else -> AssetKeys.localSanaaKarat(selectedKarat)
+                                    }
                                     AlertTab.NEWS_CALENDAR -> activeRule.first
                                 }
                                 val currency = if (selectedTab == AlertTab.LOCAL_SANAA) "YER" else "USD"
                                 val finalTitle = customTitle.trim().ifBlank {
                                     if (selectedTab == AlertTab.LOCAL_SANAA && activeRule.first != "LOCAL:FX_CHANGE") {
-                                        "عيار $selectedKarat صنعاء · ${activeRule.second}"
+                                        val itemLabel = if (isGoldPoundSelected) "الجنيه الذهب – صنعاء" else "عيار $selectedKarat – صنعاء"
+                                        "$itemLabel · ${activeRule.second}"
                                     } else {
                                         activeRule.second
                                     }
@@ -257,26 +428,49 @@ fun AlertsScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "التنبيهات المحفوظة (${snapshot.alerts.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (snapshot.alerts.isEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "لا توجد تنبيهات مضافة بعد. أنشئ تنبيهك الأول من النموذج أعلاه أو من التقويم الاقتصادي.",
+                        text = "التنبيهات المحفوظة (${snapshot.alerts.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (triggeredCount > 0) {
+                        Text(
+                            text = "متحققة الآن: $triggeredCount",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = semantics.bullish,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                if (evaluatedAlerts.isEmpty()) {
+                    Text(
+                        text = "لا توجد تنبيهات مضافة بعد. أنشئ تنبيهك الأول لأسعار صنعاء أو العالمي من النموذج أعلاه.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    snapshot.alerts.forEachIndexed { idx, alert ->
+                    evaluatedAlerts.forEachIndexed { idx, (alert, liveState) ->
                         if (idx > 0) HorizontalDivider(color = semantics.subtleBorder)
+                        val statusColor = when (liveState.status) {
+                            AlertLiveStatus.TRIGGERED -> semantics.bullish
+                            AlertLiveStatus.WAITING_DATA -> semantics.neutralWarning
+                            AlertLiveStatus.PAUSED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            AlertLiveStatus.MONITORING -> MaterialTheme.colorScheme.primary
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
                                     text = alert.titleAr,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -284,12 +478,19 @@ fun AlertsScreen(
                                 )
                                 Text(
                                     text = if (alert.targetPrice > 0.0) {
-                                        "${alert.condition} · ${String.format(java.util.Locale.US, "%.2f", alert.targetPrice)} ${alert.currency}"
+                                        val decimals = if (alert.currency == "YER") 0 else 2
+                                        "المستهدف: ${formatNumber(alert.targetPrice, decimals)} ${alert.currency}"
                                     } else {
                                         alert.condition
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = liveState.labelAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    fontWeight = if (liveState.status == AlertLiveStatus.TRIGGERED) FontWeight.Bold else FontWeight.Medium
                                 )
                             }
                             Row(

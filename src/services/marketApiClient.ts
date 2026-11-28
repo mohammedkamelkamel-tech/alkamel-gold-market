@@ -536,9 +536,9 @@ export const WATCHLIST_ASSET_CATALOG: Array<{
   { assetKey: 'GC=F', symbol: 'GC=F', titleAr: 'الذهب العالمي (XAU/USD)', marketType: 'GLOBAL', categoryAr: 'معادن ثمينة' },
   { assetKey: 'SI=F', symbol: 'SI=F', titleAr: 'الفضة العالمية (XAG/USD)', marketType: 'GLOBAL', categoryAr: 'معادن ثمينة' },
   { assetKey: 'DX-Y.NYB', symbol: 'DX-Y.NYB', titleAr: 'مؤشر الدولار الأمريكي (DXY)', marketType: 'FX', categoryAr: 'العملات' },
-  { assetKey: 'SANAA_K21', symbol: null, titleAr: 'ذهب عيار 21 – صنعاء (YER)', marketType: 'LOCAL_SANAA', categoryAr: 'السوق المحلي' },
-  { assetKey: 'SANAA_K24', symbol: null, titleAr: 'ذهب عيار 24 – صنعاء (YER)', marketType: 'LOCAL_SANAA', categoryAr: 'السوق المحلي' },
-  { assetKey: 'USD_YER', symbol: null, titleAr: 'صرف الدولار – صنعاء (USD/YER)', marketType: 'FX', categoryAr: 'السوق المحلي' },
+  { assetKey: 'SANAA_K21', symbol: null, titleAr: 'ذهب عيار 21 – اليمن (YER)', marketType: 'LOCAL_SANAA', categoryAr: 'السوق المحلي' },
+  { assetKey: 'SANAA_K24', symbol: null, titleAr: 'ذهب عيار 24 – اليمن (YER)', marketType: 'LOCAL_SANAA', categoryAr: 'السوق المحلي' },
+  { assetKey: 'USD_YER', symbol: null, titleAr: 'صرف الدولار – اليمن (USD/YER)', marketType: 'FX', categoryAr: 'السوق المحلي' },
   { assetKey: '^TNX', symbol: '^TNX', titleAr: 'عائد السندات الأمريكية 10 سنوات', marketType: 'GLOBAL', categoryAr: 'السندات' },
   { assetKey: 'PL=F', symbol: 'PL=F', titleAr: 'البلاتين العالمي (XPT/USD)', marketType: 'GLOBAL', categoryAr: 'معادن ثمينة' },
   { assetKey: 'CL=F', symbol: 'CL=F', titleAr: 'النفط الخام الأمريكي (WTI)', marketType: 'GLOBAL', categoryAr: 'الطاقة' },
@@ -689,5 +689,141 @@ export async function fetchWatchlistQuotes(
   }
 }
 
+export type SanaaDirectOrigin =
+  | 'DIRECT_LOCAL_SOURCE'
+  | 'ESTIMATED_COMPUTED'
+  | 'CACHED_OFFLINE'
+  | 'UNAVAILABLE';
 
+export interface SanaaDirectFxReading {
+  pairCode: string;
+  labelAr: string;
+  buyYer: number | null;
+  sellYer: number | null;
+  sourceNameAr: string;
+  sourceUrl: string | null;
+  origin: SanaaDirectOrigin;
+  updatedAtMillis: number | null;
+}
 
+export interface SanaaDirectKaratReading {
+  karat: number;
+  labelAr: string;
+  buyYer: number | null;
+  sellYer: number | null;
+  spotYer: number | null;
+  sourceNameAr: string;
+  sourceUrl: string | null;
+  origin: SanaaDirectOrigin;
+  updatedAtMillis: number | null;
+}
+
+export interface SanaaDirectCoinReading {
+  titleAr: string;
+  buyYer: number | null;
+  sellYer: number | null;
+  sourceNameAr: string;
+  sourceUrl: string | null;
+  origin: SanaaDirectOrigin;
+  updatedAtMillis: number | null;
+}
+
+export interface SanaaPublishedBulletin {
+  titleAr: string;
+  snippetAr: string;
+  sourceNameAr: string;
+  sourceUrl: string | null;
+  publishedTimeAr: string | null;
+  fetchedAtMillis: number;
+}
+
+export interface SanaaSourceCheckStatus {
+  sourceNameAr: string;
+  sourceUrl: string;
+  categoryAr: string;
+  reached: boolean;
+  extractedSummaryAr: string;
+  checkedAtMillis: number;
+}
+
+export interface SanaaDirectMarketPayload {
+  fetchedAtMillis: number;
+  overallStatusAr: string;
+  primarySourceNameAr: string;
+  fxReadings: SanaaDirectFxReading[];
+  karatReadings: SanaaDirectKaratReading[];
+  coinReadings: SanaaDirectCoinReading[];
+  bulletins: SanaaPublishedBulletin[];
+  sourceStatuses: SanaaSourceCheckStatus[];
+}
+
+const SANAA_DIRECT_CACHE_KEY = 'alkamel_sanaa_direct_cache_v1';
+
+export function saveCachedSanaaDirect(payload: SanaaDirectMarketPayload): void {
+  try {
+    window.localStorage.setItem(SANAA_DIRECT_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadCachedSanaaDirect(): SanaaDirectMarketPayload | null {
+  try {
+    const raw = window.localStorage.getItem(SANAA_DIRECT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SanaaDirectMarketPayload>;
+    if (!Array.isArray(parsed.karatReadings) || !Array.isArray(parsed.fxReadings)) {
+      return null;
+    }
+    return parsed as SanaaDirectMarketPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSanaaDirectMarket(
+  globalOunceUsd: number | null,
+  fallbackSavedFx: number | null
+): Promise<ApiResult<SanaaDirectMarketPayload>> {
+  try {
+    const params = new URLSearchParams();
+    if (globalOunceUsd && globalOunceUsd > 0) {
+      params.set('globalOunceUsd', String(globalOunceUsd));
+    }
+    if (fallbackSavedFx && fallbackSavedFx > 0) {
+      params.set('fallbackSavedFx', String(fallbackSavedFx));
+    }
+    const query = params.toString();
+    const response = await fetch(`/api/market/sanaa-direct${query ? `?${query}` : ''}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    const json = (await response.json().catch(() => ({}))) as Partial<SanaaDirectMarketPayload> & {
+      error?: string;
+    };
+    if (!response.ok || !Array.isArray(json.karatReadings)) {
+      return {
+        ok: false,
+        errorAr: json.error || 'تعذر سحب مصادر سوق صنعاء المباشرة حالياً.',
+      };
+    }
+    const payload = json as SanaaDirectMarketPayload;
+    const prev = loadCachedSanaaDirect();
+    const freshHasDirect =
+      (payload.coinReadings?.length ?? 0) > 0 ||
+      payload.karatReadings.some((k) => k.origin === 'DIRECT_LOCAL_SOURCE');
+    const prevHasDirect =
+      prev !== null &&
+      ((prev.coinReadings?.length ?? 0) > 0 ||
+        prev.karatReadings.some((k) => k.origin === 'DIRECT_LOCAL_SOURCE'));
+    if (freshHasDirect || !prevHasDirect) {
+      saveCachedSanaaDirect(payload);
+    }
+    return { ok: true, data: payload };
+  } catch {
+    return {
+      ok: false,
+      errorAr: 'تعذر الاتصال بخادم مصادر سوق صنعاء المباشرة حالياً. يعرض القسم آخر قراءة محفوظة محلياً.',
+    };
+  }
+}

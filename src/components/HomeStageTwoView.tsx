@@ -256,7 +256,7 @@ export const HomeStageTwoView: React.FC<HomeStageTwoViewProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-                {localSanaa?.titleAr ?? 'الذهب المحلي – صنعاء (عيار 21)'}
+                {localSanaa?.titleAr ?? 'الذهب المحلي – اليمن (عيار 21)'}
               </span>
               <ChevronLeft className="w-4 h-4 text-[#8C877C] shrink-0" />
             </div>
@@ -281,7 +281,7 @@ export const HomeStageTwoView: React.FC<HomeStageTwoViewProps> = ({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-[#5D5A52] dark:text-[#A5A29B]">
-                سعر صرف الدولار المرجعي (صنعاء)
+                سعر صرف الدولار المرجعي (اليمن)
               </span>
               <ChevronLeft className="w-4 h-4 text-[#8C877C] shrink-0" />
             </div>

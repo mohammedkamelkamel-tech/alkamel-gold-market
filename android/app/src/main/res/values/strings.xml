@@ -7,7 +7,8 @@
     <!-- Primary & Drawer Sections (17 Sections) -->
     <string name="nav_home">الرئيسية</string>
     <string name="nav_global_gold">الذهب العالمي</string>
-    <string name="nav_local_gold_sanaa">الذهب المحلي – صنعاء</string>
+    <string name="nav_local_gold_sanaa">الذهب المحلي – اليمن</string>
+    <string name="nav_sanaa_direct">صنعاء</string>
     <string name="nav_smart_analysis">التحليل الذكي</string>
     <string name="nav_more">المزيد</string>
     <string name="nav_charts">الرسوم البيانية</string>

@@ -105,7 +105,7 @@ fun LocalGoldSanaaScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "الأسعار المحسوبة تقديرية وليست سعراً مؤكداً من محلات الذهب — يحسبها التطبيق من السعر العالمي وسعر صرف الدولار في صنعاء، ويمكنك تعديل سعر الدولار الفعلي مباشرة من الزر أدناه.",
+                                text = "الأسعار المحسوبة تقديرية وليست سعراً مؤكداً من محلات الذهب — يحسبها التطبيق من السعر العالمي وسعر صرف الدولار في اليمن، ويمكنك تعديل سعر الدولار الفعلي مباشرة من الزر أدناه.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -130,7 +130,7 @@ fun LocalGoldSanaaScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "سعر صرف الدولار في صنعاء (YER)",
+                            text = "سعر صرف الدولار في اليمن (YER)",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -150,7 +150,7 @@ fun LocalGoldSanaaScreen(
                     if (intlFxEntity?.spotPrice != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "السعر الدولي الرسمي (للمعلومة فقط — لا يُعتمد لصنعاء): ${formatNumber(intlFxEntity.spotPrice, 2)} YER",
+                            text = "السعر الدولي الرسمي (للمعلومة فقط — لا يُعتمد لليمن): ${formatNumber(intlFxEntity.spotPrice, 2)} YER",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -167,7 +167,7 @@ fun LocalGoldSanaaScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("تحديد سعر الدولار (صنعاء – YER)")
+                        Text("تحديد سعر الدولار (اليمن – YER)")
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -234,7 +234,7 @@ fun LocalGoldSanaaScreen(
         // Featured Karats: 24, 21, 18
         item {
             Text(
-                text = "العيارات الرئيسية في صنعاء (24 · 21 · 18)",
+                text = "العيارات الرئيسية في اليمن (24 · 21 · 18)",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -323,7 +323,7 @@ private fun LocalKaratDetailCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${karat.labelAr} – صنعاء",
+                    text = "${karat.labelAr} – اليمن",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )

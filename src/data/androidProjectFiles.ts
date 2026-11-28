@@ -156,13 +156,13 @@ export const ANDROID_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/domain/SmartAnalysisEngine.kt',
     category: 'Room & Domain',
-    summaryAr: 'المرحلة 5: نموذج التقييم الموزون (100 نقطة: 40/25/20/15)، أنواع التوقع الـ 9، قواعد منع التوقع القوي عند نقص البيانات وعرض انتظار عند التضارب، ومحرك توقعات صنعاء المحلي.',
+    summaryAr: 'المرحلة 5: نموذج التقييم الموزون (100 نقطة: 40/25/20/15)، أنواع التوقع الـ 9، قواعد منع التوقع القوي عند نقص البيانات وعرض انتظار عند التضارب، ومحرك توقعات اليمن المحلي.',
     content: smartAnalysisEngineKt,
   },
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/domain/GlobalLocalComparisonEngine.kt',
     category: 'Room & Domain',
-    summaryAr: 'المرحلة 3: محرك مقارنة الذهب العالمي بسوق صنعاء المحلي وتوضيح عوامل الفجوة السعرية.',
+    summaryAr: 'المرحلة 3: محرك مقارنة الذهب العالمي بسوق اليمن المحلي وتوضيح عوامل الفجوة السعرية.',
     content: globalLocalComparisonEngineKt,
   },
   {
@@ -186,7 +186,7 @@ export const ANDROID_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/ui/screens/MarketForecastsScreen.kt',
     category: 'Kotlin Compose',
-    summaryAr: 'المرحلة 5: شاشة توقعات السوق وتوقعات الذهب المحلي في صنعاء (8 عوامل محلية، نطاقات سعرية احتمالية لعيارات 24/21/18، وسيناريو بديل).',
+    summaryAr: 'المرحلة 5: شاشة توقعات السوق وتوقعات الذهب المحلي في اليمن (8 عوامل محلية، نطاقات سعرية احتمالية لعيارات 24/21/18، وسيناريو بديل).',
     content: marketForecastsScreenKt,
   },
   {
@@ -204,13 +204,13 @@ export const ANDROID_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/ui/screens/AlertsScreen.kt',
     category: 'Kotlin Compose',
-    summaryAr: 'المرحلة 6: شاشة نظام التنبيهات المتكامل (الأسعار العالمية، إشارات التحليل، الذهب المحلي في صنعاء لكل عيار، والأخبار والتقويم) المحفوظة في Room.',
+    summaryAr: 'المرحلة 6: شاشة نظام التنبيهات المتكامل (الأسعار العالمية، إشارات التحليل، الذهب المحلي في اليمن لكل عيار، والأخبار والتقويم) المحفوظة في Room.',
     content: alertsScreenKt,
   },
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/ui/screens/WatchlistScreen.kt',
     category: 'Kotlin Compose',
-    summaryAr: 'المرحلة 6: شاشة قائمة المتابعة متعددة الأسواق (الذهب، الفضة، مؤشر الدولار، صنعاء، السلع والعملات) مع الترتيب والرسوم المصغرة وربط التنبيهات.',
+    summaryAr: 'المرحلة 6: شاشة قائمة المتابعة متعددة الأسواق (الذهب، الفضة، مؤشر الدولار، اليمن، السلع والعملات) مع الترتيب والرسوم المصغرة وربط التنبيهات.',
     content: watchlistScreenKt,
   },
   {
@@ -252,13 +252,13 @@ export const ANDROID_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/ui/screens/LocalGoldSanaaScreen.kt',
     category: 'Kotlin Compose',
-    summaryAr: 'المرحلة 3: شاشة أسعار الذهب المحلية في صنعاء (YER/USD) مع إبراز 24 و21 و18 وتنبيه السعر التقديري المحسوب.',
+    summaryAr: 'المرحلة 3: شاشة أسعار الذهب المحلية في اليمن (YER/USD) مع إبراز 24 و21 و18 وتنبيه السعر التقديري المحسوب.',
     content: localGoldSanaaScreenKt,
   },
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/ui/screens/GlobalVsLocalComparisonScreen.kt',
     category: 'Kotlin Compose',
-    summaryAr: 'المرحلة 3: شاشة مقارنة العالمي والمحلي وحساب الفارق ونسبته وشرح أسباب الفجوة في سوق صنعاء.',
+    summaryAr: 'المرحلة 3: شاشة مقارنة العالمي والمحلي وحساب الفارق ونسبته وشرح أسباب الفجوة في سوق اليمن.',
     content: globalVsLocalComparisonScreenKt,
   },
   {

@@ -8,6 +8,7 @@ export type SectionId =
   | 'home'
   | 'global_gold'
   | 'local_gold_sanaa'
+  | 'sanaa_direct'
   | 'smart_analysis'
   | 'charts'
   | 'technical_indicators'
@@ -80,8 +81,8 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
         bindingLabel: 'بانتظار ربط مزود البيانات الحقيقي',
       },
       {
-        title: 'ملخص سوق الذهب المحلي – صنعاء',
-        description: 'ملخص أسعار البيع والشراء للعيارات الأساسية والجنيه الذهب في صنعاء.',
+        title: 'ملخص سوق الذهب المحلي – اليمن',
+        description: 'ملخص أسعار البيع والشراء للعيارات الأساسية والجنيه الذهب في اليمن.',
         bindingLabel: 'بانتظار ربط مزود السوق المحلي',
       },
       {
@@ -120,20 +121,20 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   {
     id: 'local_gold_sanaa',
     order: 3,
-    titleAr: 'الذهب المحلي – صنعاء',
-    shortTitleAr: 'صنعاء',
-    subtitleAr: 'أسعار عيارات الذهب والجنيه الذهب في سوق صنعاء المحلي.',
+    titleAr: 'الذهب المحلي – اليمن',
+    shortTitleAr: 'اليمن',
+    subtitleAr: 'أسعار عيارات الذهب والجنيه الذهب في سوق اليمن المحلي.',
     group: 'markets',
     isBottomPrimary: true,
     slots: [
       {
-        title: 'عيارات الذهب بالريال اليمني (صنعاء)',
+        title: 'عيارات الذهب بالريال اليمني (اليمن)',
         description: 'هيكل عرض عيار 24 وعيار 21 وعيار 18 لسعري الشراء والبيع.',
         bindingLabel: 'غير مرتبط ببيانات بعد',
       },
       {
         title: 'الجنيه الذهب والسبائك المحلية',
-        description: 'متابعة سعر الجنيه الذهب والسبائك المتداولة في سوق صنعاء.',
+        description: 'متابعة سعر الجنيه الذهب والسبائك المتداولة في سوق اليمن.',
         bindingLabel: 'غير مرتبط ببيانات بعد',
       },
       {
@@ -144,8 +145,34 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
     ],
   },
   {
-    id: 'smart_analysis',
+    id: 'sanaa_direct',
     order: 4,
+    titleAr: 'صنعاء',
+    shortTitleAr: 'صنعاء',
+    subtitleAr: 'جلب تلقائي مباشر لأسعار الذهب في صنعاء من boqash.com وقناة واتساب (مجوهرات الحاشدي).',
+    group: 'markets',
+    isBottomPrimary: true,
+    slots: [
+      {
+        title: 'أسعار الصرف المباشرة في صنعاء',
+        description: 'استخراج أسعار صرف الدولار والريال السعودي من صفحات الصرافة اليمنية.',
+        bindingLabel: 'مصدر محلي مباشر',
+      },
+      {
+        title: 'عيارات الذهب والجنيه الذهب في صنعاء',
+        description: 'عرض العيارات المنشورة مع اسم المصدر ووقت التحديث وحالة البيانات.',
+        bindingLabel: 'مصدر محلي مباشر / محسوب',
+      },
+      {
+        title: 'النشرات المنشورة وسجل المصادر',
+        description: 'تتبع نشرات سوق صنعاء بشفافية كاملة مع حفظ آخر قراءة للعمل بدون إنترنت.',
+        bindingLabel: 'تخزين محلي بدون إنترنت',
+      },
+    ],
+  },
+  {
+    id: 'smart_analysis',
+    order: 5,
     titleAr: 'التحليل الذكي',
     shortTitleAr: 'التحليل',
     subtitleAr: 'قراءة شاملة للاتجاه والزخم والمخاطر وفق مؤشرات السوق.',
@@ -171,7 +198,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'charts',
-    order: 5,
+    order: 6,
     titleAr: 'الرسوم البيانية',
     shortTitleAr: 'الرسوم',
     subtitleAr: 'رسوم بيانية تفاعلية للشموع اليابانية والأطر الزمنية المتعددة.',
@@ -191,7 +218,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'technical_indicators',
-    order: 6,
+    order: 7,
     titleAr: 'المؤشرات الفنية',
     shortTitleAr: 'المؤشرات',
     subtitleAr: 'المتوسطات المتحركة ومؤشرات الزخم والتذبذب وحالة الإشارات.',
@@ -211,7 +238,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'support_resistance',
-    order: 7,
+    order: 8,
     titleAr: 'الدعم والمقاومة',
     shortTitleAr: 'الدعم',
     subtitleAr: 'مستويات الدعم والمقاومة المحورية ومناطق السيولة السعرية.',
@@ -231,7 +258,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'market_forecasts',
-    order: 8,
+    order: 9,
     titleAr: 'توقعات السوق',
     shortTitleAr: 'التوقعات',
     subtitleAr: 'سيناريوهات حركة الذهب قصيرة ومتوسطة المدى المبنية على البيانات.',
@@ -251,7 +278,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'news',
-    order: 9,
+    order: 10,
     titleAr: 'الأخبار',
     shortTitleAr: 'الأخبار',
     subtitleAr: 'آخر أخبار الذهب والبنوك المركزية والأسواق المالية العالمية.',
@@ -271,7 +298,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'economic_calendar',
-    order: 10,
+    order: 11,
     titleAr: 'التقويم الاقتصادي',
     shortTitleAr: 'التقويم',
     subtitleAr: 'مواعيد البيانات الاقتصادية وقرارات الفائدة والتضخم المؤثرة على الذهب.',
@@ -291,7 +318,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'alerts',
-    order: 11,
+    order: 12,
     titleAr: 'التنبيهات',
     shortTitleAr: 'التنبيهات',
     subtitleAr: 'إدارة التنبيهات السعرية وتنبيهات المستويات والإشارات الفنية.',
@@ -311,7 +338,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'watchlist',
-    order: 12,
+    order: 13,
     titleAr: 'قائمة المتابعة',
     shortTitleAr: 'المتابعة',
     subtitleAr: 'حفظ ومتابعة العيارات والأزواج والمستويات ذات الأولوية.',
@@ -319,7 +346,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
     slots: [
       {
         title: 'الأصول والعيارات المفضلة',
-        description: 'قائمة مخصصة لمتابعة الأونصة العالمية وعيارات صنعاء المختارة.',
+        description: 'قائمة مخصصة لمتابعة الأونصة العالمية وعيارات اليمن المختارة.',
         bindingLabel: 'غير مرتبط ببيانات بعد',
       },
       {
@@ -331,7 +358,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'gold_calculator',
-    order: 13,
+    order: 14,
     titleAr: 'حاسبة الذهب',
     shortTitleAr: 'الحاسبة',
     subtitleAr: 'حساب قيمة الذهب حسب العيار والوزن والمصنعية والعملة.',
@@ -351,7 +378,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'forecast_history',
-    order: 14,
+    order: 15,
     titleAr: 'سجل التوقعات',
     shortTitleAr: 'السجل',
     subtitleAr: 'أرشيف التوقعات السابقة ومقارنتها بالأداء الفعلي للسوق.',
@@ -371,7 +398,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'analysis_accuracy',
-    order: 15,
+    order: 16,
     titleAr: 'إحصائيات دقة التحليل',
     shortTitleAr: 'الدقة',
     subtitleAr: 'قياس موضوعي لدقة الإشارات والتوقعات عبر الفترات الزمنية.',
@@ -391,7 +418,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'strategy_backtest',
-    order: 16,
+    order: 17,
     titleAr: 'اختبار الاستراتيجيات',
     shortTitleAr: 'الاستراتيجيات',
     subtitleAr: 'اختبار قواعد التداول على البيانات التاريخية الحقيقية للذهب.',
@@ -411,7 +438,7 @@ export const ALKAMEL_SECTIONS: AlKamelSectionMeta[] = [
   },
   {
     id: 'settings',
-    order: 17,
+    order: 18,
     titleAr: 'الإعدادات',
     shortTitleAr: 'الإعدادات',
     subtitleAr: 'إعدادات المظهر الداكن والفاتح، الهوية البصرية، وتفضيلات التطبيق.',

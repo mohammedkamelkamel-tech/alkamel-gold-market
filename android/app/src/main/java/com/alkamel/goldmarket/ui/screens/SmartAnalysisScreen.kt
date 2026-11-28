@@ -208,7 +208,7 @@ fun SmartAnalysisScreen(
                         Text("الدعم والمقاومة")
                     }
                     OutlinedButton(onClick = onOpenForecasts) {
-                        Text("توقعات صنعاء")
+                        Text("توقعات اليمن")
                     }
                 }
 

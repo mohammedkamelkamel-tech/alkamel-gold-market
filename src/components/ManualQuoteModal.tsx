@@ -104,7 +104,7 @@ export const ManualQuoteModal: React.FC<ManualQuoteModalProps> = ({
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-[#5D5A52] dark:text-[#A5A29B]">
-                سعر صرف الدولار – صنعاء (YER)
+                سعر صرف الدولار – اليمن (YER)
               </span>
               <input
                 type="number"
@@ -121,7 +121,7 @@ export const ManualQuoteModal: React.FC<ManualQuoteModalProps> = ({
 
           <div className="space-y-2 pt-1">
             <span className="text-xs font-semibold text-[#9A7418] dark:text-[#D4AF37]">
-              العيار المحلي المسجل في صنعاء (للغرام الواحد)
+              العيار المحلي المسجل في اليمن (للغرام الواحد)
             </span>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {KARAT_OPTIONS.map((k) => {
