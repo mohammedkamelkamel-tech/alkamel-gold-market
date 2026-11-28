@@ -111,7 +111,7 @@ object GoldCalculatorEngine {
             localBuyPerGramYer = sanaaDirectReading.buyYer
             localSellPerGramYer = sanaaDirectReading.sellYer ?: sanaaDirectReading.spotYer
             localSourceName = sanaaDirectReading.sourceNameAr
-            localUpdatedAt = sanaaDirectReading.updatedAtMillis ?: sanaaDirect.fetchedAtMillis
+            localUpdatedAt = sanaaDirectReading.updatedAtMillis ?: sanaaDirect?.fetchedAtMillis
             fromSanaaDirect = true
             localCertainty = if (sanaaDirectReading.origin == SanaaDataOrigin.DIRECT_LOCAL_SOURCE) {
                 PriceCertainty.CONFIRMED

@@ -103,7 +103,7 @@ object GlobalLocalComparisonEngine {
             directLocal?.sourceLabel
         }
         val actualUpdatedAt = if (sanaaReading != null) {
-            sanaaReading.updatedAtMillis ?: sanaaDirect.fetchedAtMillis
+            sanaaReading.updatedAtMillis ?: sanaaDirect?.fetchedAtMillis
         } else {
             directLocal?.updatedAtMillis
         }

@@ -281,9 +281,10 @@ class OfflineCacheRepository(
         val sanaaRaw = database.userSettingDao().getByKey(SETTING_SANAA_DIRECT_SNAPSHOT_JSON)?.value
         val sanaaSnapshot = SanaaDirectSnapshotCodec.fromJson(sanaaRaw, isFromOfflineCache = false)
         val hasBoqashSource = sanaaSnapshot?.sourceStatuses?.any { it.sourceUrl.contains("boqash.com") } == true
-        val isSanaaStale = sanaaSnapshot?.fetchedAtMillis == null ||
+        val fetchedAt = sanaaSnapshot?.fetchedAtMillis
+        val isSanaaStale = fetchedAt == null ||
             !hasBoqashSource ||
-            (now - sanaaSnapshot.fetchedAtMillis) >= AUTO_REFRESH_INTERVAL_MILLIS
+            (now - fetchedAt) >= AUTO_REFRESH_INTERVAL_MILLIS
 
         if (isGlobalStale) {
             refreshGlobalMarket(provider, isEffectivelyOffline = false)

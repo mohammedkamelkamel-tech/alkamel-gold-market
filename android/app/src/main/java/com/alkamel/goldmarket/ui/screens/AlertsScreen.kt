@@ -72,8 +72,8 @@ private fun resolveCurrentSanaaPriceYer(
             it.origin != SanaaDataOrigin.UNAVAILABLE && (it.sellYer != null || it.buyYer != null)
         }
         val coinPrice = coin?.sellYer ?: coin?.buyYer
-        if (coinPrice != null && coinPrice > 0.0) {
-            return coinPrice to coin.sourceNameAr
+        if (coin != null && coinPrice != null && coinPrice > 0.0) {
+            return coinPrice to coin.sourceNameAr.ifBlank { "مصادر صنعاء" }
         }
         return null
     }
@@ -85,7 +85,9 @@ private fun resolveCurrentSanaaPriceYer(
         val savedFx = snapshot.priceByKey(AssetKeys.FX_USD_YER)
         val fxVal = savedFx?.spotPrice ?: directFx?.sellYer ?: directFx?.buyYer
         if (fxVal != null && fxVal > 0.0) {
-            val src = savedFx?.sourceLabel ?: directFx?.sourceNameAr ?: "صنعاء"
+            val src = savedFx?.sourceLabel?.ifBlank { null }
+                ?: directFx?.sourceNameAr?.ifBlank { null }
+                ?: "صنعاء"
             return fxVal to src
         }
         return null
@@ -99,15 +101,15 @@ private fun resolveCurrentSanaaPriceYer(
                 (it.sellYer != null || it.spotYer != null || it.buyYer != null)
         }
         val directPrice = directReading?.sellYer ?: directReading?.spotYer ?: directReading?.buyYer
-        if (directPrice != null && directPrice > 0.0) {
-            return directPrice to directReading.sourceNameAr
+        if (directReading != null && directPrice != null && directPrice > 0.0) {
+            return directPrice to directReading.sourceNameAr.ifBlank { "مصادر صنعاء" }
         }
     }
 
     val saved = snapshot.priceByKey(assetKey)
     val savedPrice = saved?.sellPrice ?: saved?.spotPrice ?: saved?.buyPrice
-    if (savedPrice != null && savedPrice > 0.0) {
-        return savedPrice to saved.sourceLabel
+    if (saved != null && savedPrice != null && savedPrice > 0.0) {
+        return savedPrice to saved.sourceLabel.ifBlank { "اليمن" }
     }
     return null
 }
