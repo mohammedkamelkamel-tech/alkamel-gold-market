@@ -177,7 +177,7 @@ fun EconomicNewsScreen(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = semantics.neutral
+                        color = semantics.neutralWarning
                     )
                 }
             }
@@ -214,7 +214,7 @@ fun EconomicNewsScreen(
                 val impactColor = when (item.impactDirection) {
                     NewsImpactDirection.POSITIVE -> semantics.bullish
                     NewsImpactDirection.NEGATIVE -> semantics.bearish
-                    NewsImpactDirection.NEUTRAL -> semantics.neutral
+                    NewsImpactDirection.NEUTRAL -> semantics.neutralWarning
                 }
                 Card(
                     shape = RoundedCornerShape(16.dp),

@@ -105,7 +105,6 @@ fun TechnicalIndicatorsScreen(
     fun fmtPrice(v: Double?): String = if (v == null) "—" else "$${"%.2f".format(Locale.US, v)}"
     fun fmtNum(v: Double?, d: Int = 2): String = if (v == null) "—" else "%.${d}f".format(Locale.US, v)
 
-    @Composable
     fun dirColor(dir: MarketDirection) = when (dir) {
         MarketDirection.BULLISH -> semantics.bullish
         MarketDirection.BEARISH -> semantics.bearish

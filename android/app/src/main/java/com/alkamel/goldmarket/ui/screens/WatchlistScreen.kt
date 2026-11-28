@@ -196,7 +196,7 @@ fun WatchlistScreen(
                                 }
 
                                 if (live != null && live.sparkline.size >= 2) {
-                                    MiniSparklineCanvas(
+                                    WatchlistMiniSparklineCanvas(
                                         points = live.sparkline,
                                         strokeColor = if (isPositive) semantics.bullish else semantics.bearish
                                     )
@@ -293,7 +293,7 @@ fun WatchlistScreen(
 }
 
 @Composable
-private fun MiniSparklineCanvas(
+private fun WatchlistMiniSparklineCanvas(
     points: List<Double>,
     strokeColor: Color
 ) {

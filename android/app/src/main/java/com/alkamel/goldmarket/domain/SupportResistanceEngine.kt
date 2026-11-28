@@ -75,7 +75,7 @@ object SupportResistanceEngine {
             )
         }
 
-        val indicators = existingIndicators ?: TechnicalIndicatorsEngine.compute(candles, true)
+        val indicators = existingIndicators ?: TechnicalIndicatorsEngine.evaluate(candles, true)
         val currentPrice = candles.last().close
         val atrUsd = indicators.atr.valueUsd ?: (currentPrice * 0.0045)
         val tolerance = max(atrUsd * 0.55, currentPrice * 0.0018)

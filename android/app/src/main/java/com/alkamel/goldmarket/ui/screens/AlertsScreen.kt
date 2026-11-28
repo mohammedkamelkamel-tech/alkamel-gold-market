@@ -210,28 +210,28 @@ fun AlertsScreen(
                             }
                             if (activeRule.third && (value == null || value <= 0.0)) {
                                 errorText = "يرجى إدخال قيمة رقمية صحيحة أكبر من الصفر."
-                                return@Button
-                            }
-                            val assetKey = when (selectedTab) {
-                                AlertTab.PRICE -> AssetKeys.GLOBAL_XAU_USD
-                                AlertTab.ANALYSIS -> "ANALYSIS_XAU_USD"
-                                AlertTab.LOCAL_SANAA ->
-                                    if (activeRule.first == "LOCAL:FX_CHANGE") AssetKeys.FX_USD_YER
-                                    else AssetKeys.localSanaaKarat(selectedKarat)
-                                AlertTab.NEWS_CALENDAR -> activeRule.first
-                            }
-                            val currency = if (selectedTab == AlertTab.LOCAL_SANAA) "YER" else "USD"
-                            val finalTitle = customTitle.trim().ifBlank {
-                                if (selectedTab == AlertTab.LOCAL_SANAA && activeRule.first != "LOCAL:FX_CHANGE") {
-                                    "عيار $selectedKarat صنعاء · ${activeRule.second}"
-                                } else {
-                                    activeRule.second
+                            } else {
+                                val assetKey = when (selectedTab) {
+                                    AlertTab.PRICE -> AssetKeys.GLOBAL_XAU_USD
+                                    AlertTab.ANALYSIS -> "ANALYSIS_XAU_USD"
+                                    AlertTab.LOCAL_SANAA ->
+                                        if (activeRule.first == "LOCAL:FX_CHANGE") AssetKeys.FX_USD_YER
+                                        else AssetKeys.localSanaaKarat(selectedKarat)
+                                    AlertTab.NEWS_CALENDAR -> activeRule.first
                                 }
+                                val currency = if (selectedTab == AlertTab.LOCAL_SANAA) "YER" else "USD"
+                                val finalTitle = customTitle.trim().ifBlank {
+                                    if (selectedTab == AlertTab.LOCAL_SANAA && activeRule.first != "LOCAL:FX_CHANGE") {
+                                        "عيار $selectedKarat صنعاء · ${activeRule.second}"
+                                    } else {
+                                        activeRule.second
+                                    }
+                                }
+                                onAddAlert(assetKey, finalTitle, activeRule.first, value ?: 0.0, currency)
+                                numericInput = ""
+                                customTitle = ""
+                                errorText = null
                             }
-                            onAddAlert(assetKey, finalTitle, activeRule.first, value ?: 0.0, currency)
-                            numericInput = ""
-                            customTitle = ""
-                            errorText = null
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,

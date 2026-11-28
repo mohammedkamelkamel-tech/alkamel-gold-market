@@ -153,7 +153,7 @@ object SmartAnalysisEngine {
         macro: RemoteMacroSignalsResult?,
         horizon: ForecastHorizon
     ): SmartAnalysisReport {
-        val indicators = TechnicalIndicatorsEngine.compute(candles, hasReliableVolume)
+        val indicators = TechnicalIndicatorsEngine.evaluate(candles, hasReliableVolume)
         val sr = SupportResistanceEngine.compute(candles, indicators)
         val mtfReport = if (mtfCandles.values.any { it.isNotEmpty() }) {
             TechnicalIndicatorsEngine.evaluateMultiTimeframe(mtfCandles)
@@ -395,18 +395,20 @@ object SmartAnalysisEngine {
             val r1 = sr.nearestResistance
             when (overallDir) {
                 MarketDirection.BULLISH -> {
-                    invalidation = if (s1 != null) s1.price - atrUsd * 0.35 else currentPrice - atrUsd * 1.4
-                    invalidationText = "يُلغى سيناريو الصعود عند كسر وإغلاق أسفل ${fmtUsd(invalidation)}."
-                    minRange = max(invalidation, currentPrice - atrUsd * 0.55)
+                    val inv = if (s1 != null) s1.price - atrUsd * 0.35 else currentPrice - atrUsd * 1.4
+                    invalidation = inv
+                    invalidationText = "يُلغى سيناريو الصعود عند كسر وإغلاق أسفل ${fmtUsd(inv)}."
+                    minRange = max(inv, currentPrice - atrUsd * 0.55)
                     maxRange = max(r1?.price ?: currentPrice, currentPrice + atrUsd * hMult)
-                    altScenario = "السيناريو البديل: كسر ${fmtUsd(invalidation)} يضعف الزخم الصاعد ويفتح المجال لاختبار مستويات دعم أدنى."
+                    altScenario = "السيناريو البديل: كسر ${fmtUsd(inv)} يضعف الزخم الصاعد ويفتح المجال لاختبار مستويات دعم أدنى."
                 }
                 MarketDirection.BEARISH -> {
-                    invalidation = if (r1 != null) r1.price + atrUsd * 0.35 else currentPrice + atrUsd * 1.4
-                    invalidationText = "يُلغى سيناريو الهبوط عند اختراق وإغلاق أعلى ${fmtUsd(invalidation)}."
+                    val inv = if (r1 != null) r1.price + atrUsd * 0.35 else currentPrice + atrUsd * 1.4
+                    invalidation = inv
+                    invalidationText = "يُلغى سيناريو الهبوط عند اختراق وإغلاق أعلى ${fmtUsd(inv)}."
                     minRange = min(s1?.price ?: currentPrice, currentPrice - atrUsd * hMult)
-                    maxRange = min(invalidation, currentPrice + atrUsd * 0.55)
-                    altScenario = "السيناريو البديل: اختراق ${fmtUsd(invalidation)} بثبات يُلغي الضغط البيعي ويفتح ارتداداً صاعداً."
+                    maxRange = min(inv, currentPrice + atrUsd * 0.55)
+                    altScenario = "السيناريو البديل: اختراق ${fmtUsd(inv)} بثبات يُلغي الضغط البيعي ويفتح ارتداداً صاعداً."
                 }
                 else -> {
                     val lowEdge = s1?.price ?: (currentPrice - atrUsd * 1.1)

@@ -157,7 +157,7 @@ fun EconomicCalendarScreen(
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
-                        color = semantics.neutral
+                        color = semantics.neutralWarning
                     )
                 }
             }
@@ -185,7 +185,7 @@ fun EconomicCalendarScreen(
             events.forEach { ev ->
                 val impColor = when (ev.importance) {
                     CalendarImportance.HIGH -> semantics.bearish
-                    CalendarImportance.MEDIUM -> semantics.neutral
+                    CalendarImportance.MEDIUM -> semantics.neutralWarning
                     CalendarImportance.LOW -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val dateLabel = if (ev.timestampMillis > 0L) {
