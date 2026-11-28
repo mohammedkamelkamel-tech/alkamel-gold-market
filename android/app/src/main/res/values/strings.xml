@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">الكامل – بورصة الذهب</string>
+    <string name="app_name_en">AlKamel Gold Market</string>
+    <string name="app_tagline">منصة متابعة وتحليل أسواق الذهب</string>
+
+    <!-- Primary & Drawer Sections (17 Sections) -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_global_gold">الذهب العالمي</string>
+    <string name="nav_local_gold_sanaa">الذهب المحلي – صنعاء</string>
+    <string name="nav_smart_analysis">التحليل الذكي</string>
+    <string name="nav_more">المزيد</string>
+    <string name="nav_charts">الرسوم البيانية</string>
+    <string name="nav_technical_indicators">المؤشرات الفنية</string>
+    <string name="nav_support_resistance">الدعم والمقاومة</string>
+    <string name="nav_market_forecasts">توقعات السوق</string>
+    <string name="nav_news">الأخبار</string>
+    <string name="nav_economic_calendar">التقويم الاقتصادي</string>
+    <string name="nav_alerts">التنبيهات</string>
+    <string name="nav_gold_calculator">حاسبة الذهب</string>
+    <string name="nav_forecast_history">سجل التوقعات</string>
+    <string name="nav_analysis_accuracy">إحصائيات دقة التحليل</string>
+    <string name="nav_strategy_backtest">اختبار الاستراتيجيات</string>
+    <string name="nav_watchlist">قائمة المتابعة</string>
+    <string name="nav_settings">الإعدادات</string>
+</resources>

@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-display: "Amiri", "IBM Plex Sans Arabic", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian-950: #09090B;
+  --color-obsidian-900: #111114;
+  --color-obsidian-800: #18181D;
+  --color-obsidian-700: #25252D;
+
+  --color-ivory-50: #FAF8F4;
+  --color-ivory-100: #F3EFE6;
+  --color-ivory-200: #E5DEC9;
+
+  --color-gold-300: #F3D06B;
+  --color-gold-400: #E2BE57;
+  --color-gold-500: #D4AF37;
+  --color-gold-600: #B38D24;
+  --color-gold-700: #8D6C15;
+
+  --color-bullish: #22C55E;
+  --color-bullish-dark: #15803D;
+  --color-bearish: #EF4444;
+  --color-bearish-dark: #B91C1C;
+  --color-neutral-signal: #F59E0B;
+  --color-neutral-signal-dark: #B45309;
+  --color-unclear-signal: #D4D4D8;
+  --color-unclear-signal-dark: #52525B;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.48);
+}

@@ -1,0 +1,19 @@
+#!/usr/bin/env sh
+# AlKamel Gold Market Gradle Wrapper Launcher
+# Uses gradle/wrapper/gradle-wrapper.jar when present, or seamlessly delegates
+# to the provisioned Gradle 8.9 runtime (e.g., GitHub Actions setup-gradle).
+
+set -eu
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+WRAPPER_JAR="$SCRIPT_DIR/gradle/wrapper/gradle-wrapper.jar"
+
+if [ -f "$WRAPPER_JAR" ]; then
+    exec java -Xmx2048m -classpath "$WRAPPER_JAR" org.gradle.wrapper.GradleWrapperMain "$@"
+elif command -v gradle >/dev/null 2>&1; then
+    exec gradle "$@"
+else
+    echo "Error: Neither gradle/wrapper/gradle-wrapper.jar nor a system 'gradle' binary was found." >&2
+    echo "Install Gradle 8.9 or open the android/ directory in Android Studio." >&2
+    exit 1
+fi

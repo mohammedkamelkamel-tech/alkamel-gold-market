@@ -1,0 +1,8 @@
+{
+  "name": "الكامل – بورصة الذهب (AlKamel Gold Market)",
+  "description": "المرحلة الأولى من تطبيق أندرويد مستقل بلغة Kotlin وJetpack Compose لمتابعة وتحليل بورصة الذهب بهوية بصرية فاخرة ودعم كامل للعربية RTL.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

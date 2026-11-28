@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alkamel_obsidian_bg">#09090B</color>
+    <color name="alkamel_charcoal_surface">#121216</color>
+    <color name="alkamel_gold_primary">#D4AF37</color>
+    <color name="alkamel_gold_highlight">#F3D06B</color>
+    <color name="alkamel_gold_deep">#A88420</color>
+</resources>

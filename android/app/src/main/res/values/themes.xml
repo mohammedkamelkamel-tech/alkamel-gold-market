@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AlKamelGoldMarket" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/alkamel_obsidian_bg</item>
+    </style>
+
+    <style name="Theme.AlKamelGoldMarket.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/alkamel_obsidian_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.AlKamelGoldMarket</item>
+    </style>
+</resources>
