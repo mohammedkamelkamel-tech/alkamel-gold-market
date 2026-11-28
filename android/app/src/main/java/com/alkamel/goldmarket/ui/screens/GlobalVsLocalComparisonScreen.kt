@@ -35,13 +35,14 @@ import com.alkamel.goldmarket.data.repository.CachedMarketSnapshot
 import com.alkamel.goldmarket.domain.GlobalLocalComparisonEngine
 import com.alkamel.goldmarket.domain.GoldKarat
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.formatArabicTimestamp
 import com.alkamel.goldmarket.ui.components.formatNumber
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlobalVsLocalComparisonScreen(
     snapshot: CachedMarketSnapshot,
-    onOpenRecordQuote: () -> Unit,
+    onRefreshAllMarketData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantics = LocalAlKamelSemanticColors.current
@@ -159,12 +160,20 @@ fun GlobalVsLocalComparisonScreen(
                         color = diffColor
                     )
 
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "آخر تحديث للبيانات: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
-                        onClick = onOpenRecordQuote,
+                        onClick = onRefreshAllMarketData,
+                        enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("تحديث سعر الصرف أو السعر المحلي الفعلي")
+                        Text(if (snapshot.isSyncing) "جاري سحب وتحديث الأسعار..." else "تحديث تلقائي لبيانات العالمي وصنعاء")
                     }
                 }
             }

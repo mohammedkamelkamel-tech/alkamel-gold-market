@@ -57,6 +57,15 @@ class MainActivity : AppCompatActivity() {
             )
             val coroutineScope = rememberCoroutineScope()
 
+            LaunchedEffect(Unit) {
+                if (!cachedSnapshot.isEffectivelyOffline) {
+                    cacheRepository.syncAllMarketDataAuto(
+                        cachedSnapshot.selectedProvider,
+                        cachedSnapshot.isEffectivelyOffline
+                    )
+                }
+            }
+
             LaunchedEffect(isDarkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (isDarkTheme) {
@@ -89,12 +98,12 @@ class MainActivity : AppCompatActivity() {
                     onSelectProvider = { provider ->
                         coroutineScope.launch {
                             cacheRepository.selectGoldProvider(provider)
-                            cacheRepository.refreshGlobalMarket(provider, cachedSnapshot.isEffectivelyOffline)
+                            cacheRepository.syncAllMarketDataAuto(provider, cachedSnapshot.isEffectivelyOffline)
                         }
                     },
                     onRefreshGlobal = {
                         coroutineScope.launch {
-                            cacheRepository.refreshGlobalMarket(
+                            cacheRepository.syncAllMarketDataAuto(
                                 cachedSnapshot.selectedProvider,
                                 cachedSnapshot.isEffectivelyOffline
                             )

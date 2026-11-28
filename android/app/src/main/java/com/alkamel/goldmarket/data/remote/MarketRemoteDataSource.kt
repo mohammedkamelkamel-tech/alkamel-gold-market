@@ -14,7 +14,7 @@ enum class GoldMarketProvider(
     val labelAr: String,
     val requiresApiKey: Boolean
 ) {
-    AUTO("auto", "تلقائي (تبديل ذكي)", false),
+    AUTO("auto", "جلب تلقائي بالويب (Jsoup)", false),
     GOLDPRICE_ORG("goldprice_org", "GoldPrice.org", false),
     GOLD_API_COM("gold_api_com", "Gold-API.com", false),
     GOLDAPI_IO("goldapi_io", "GoldAPI.io", true),
@@ -59,16 +59,23 @@ data class RemoteFxResult(
  */
 class MarketRemoteDataSource {
 
+    private val webScraper = GoldWebScraperRepository()
+
     suspend fun fetchGlobalGold(
         provider: GoldMarketProvider
     ): Result<RemoteGlobalGoldResult> = withContext(Dispatchers.IO) {
+        if (provider == GoldMarketProvider.AUTO) {
+            val scraped = webScraper.scrapeGlobalGold()
+            if (scraped.isSuccess) return@withContext scraped
+        }
+
         val candidates = if (provider == GoldMarketProvider.AUTO) {
             buildList {
+                add(GoldMarketProvider.GOLDPRICE_ORG)
+                add(GoldMarketProvider.GOLD_API_COM)
                 if (GoldMarketProvider.GOLDAPI_IO.isConfigured()) add(GoldMarketProvider.GOLDAPI_IO)
                 if (GoldMarketProvider.TWELVEDATA.isConfigured()) add(GoldMarketProvider.TWELVEDATA)
                 if (GoldMarketProvider.METALPRICE_API.isConfigured()) add(GoldMarketProvider.METALPRICE_API)
-                add(GoldMarketProvider.GOLDPRICE_ORG)
-                add(GoldMarketProvider.GOLD_API_COM)
             }
         } else {
             listOf(provider)
@@ -558,6 +565,9 @@ class MarketRemoteDataSource {
 
     suspend fun fetchEconomicNews(topic: NewsTopic = NewsTopic.ALL): Result<RemoteEconomicNewsResult> =
         withContext(Dispatchers.IO) {
+            val jsoupResult = webScraper.scrapeEconomicNews(topic)
+            if (jsoupResult.isSuccess) return@withContext jsoupResult
+
             runCatching {
                 val query = when (topic) {
                     NewsTopic.ALL -> "gold+price+OR+Federal+Reserve+OR+inflation+OR+central+bank+gold+OR+geopolitical"

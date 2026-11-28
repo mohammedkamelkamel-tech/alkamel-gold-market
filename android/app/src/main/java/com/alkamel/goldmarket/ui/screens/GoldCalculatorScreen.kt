@@ -39,13 +39,14 @@ import com.alkamel.goldmarket.domain.GoldKarat
 import com.alkamel.goldmarket.domain.GoldWeightPreset
 import com.alkamel.goldmarket.domain.PriceCertainty
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.formatArabicTimestamp
 import com.alkamel.goldmarket.ui.components.formatNumber
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GoldCalculatorScreen(
     snapshot: CachedMarketSnapshot,
-    onOpenRecordQuote: () -> Unit,
+    onRefreshAllMarketData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantics = LocalAlKamelSemanticColors.current
@@ -273,13 +274,21 @@ fun GoldCalculatorScreen(
             }
         }
 
-        // Action to record/update real reference prices directly
+        // Auto-refresh prices from open web sources
         item {
-            Button(
-                onClick = onOpenRecordQuote,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("تسجيل أو تحديث الأسعار المرجعية في قاعدة Room")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "آخر تحديث للبيانات: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onRefreshAllMarketData,
+                    enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (snapshot.isSyncing) "جاري سحب الأسعار تلقائياً..." else "تحديث الأسعار تلقائياً من مواقع البورصة")
+                }
             }
         }
 

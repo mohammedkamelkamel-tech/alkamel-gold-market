@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MarketForecastsScreen(
     snapshot: CachedMarketSnapshot,
-    onOpenRecordQuote: () -> Unit,
+    onRefreshAllMarketData: () -> Unit,
     onOpenSmartAnalysis: () -> Unit
 ) {
     val semantics = LocalAlKamelSemanticColors.current
@@ -148,11 +148,14 @@ fun MarketForecastsScreen(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { loadInputs(horizon) }, enabled = !isLoading) {
-                        Text(if (isLoading) "جاري التحديث..." else "تحديث التوقعات")
-                    }
-                    OutlinedButton(onClick = onOpenRecordQuote) {
-                        Text("تحديث صرف صنعاء")
+                    Button(
+                        onClick = {
+                            onRefreshAllMarketData()
+                            loadInputs(horizon)
+                        },
+                        enabled = !isLoading && !snapshot.isSyncing
+                    ) {
+                        Text(if (isLoading || snapshot.isSyncing) "جاري التحديث..." else "تحديث تلقائي للتوقعات")
                     }
                     OutlinedButton(onClick = onOpenSmartAnalysis) {
                         Text("التحليل الذكي")
@@ -215,8 +218,11 @@ fun MarketForecastsScreen(
 
                 if (!sanaaReport.available) {
                     sanaaReport.reasonsAr.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                    Button(onClick = onOpenRecordQuote) {
-                        Text("تسجيل سعر الصرف في صنعاء")
+                    Button(
+                        onClick = onRefreshAllMarketData,
+                        enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline
+                    ) {
+                        Text(if (snapshot.isSyncing) "جاري السحب التلقائي..." else "سحب بيانات صنعاء والصرف تلقائياً")
                     }
                 } else {
                     HorizontalDivider()

@@ -9,6 +9,7 @@ import com.alkamel.goldmarket.data.local.entity.UserSettingEntity
 import com.alkamel.goldmarket.data.local.entity.WatchlistItemEntity
 import com.alkamel.goldmarket.data.network.NetworkMonitor
 import com.alkamel.goldmarket.data.remote.GoldMarketProvider
+import com.alkamel.goldmarket.data.remote.GoldWebScraperRepository
 import com.alkamel.goldmarket.data.remote.MarketRemoteDataSource
 import com.alkamel.goldmarket.domain.BacktestAndAccuracyEngine
 import com.alkamel.goldmarket.domain.ForecastMeta
@@ -71,7 +72,8 @@ data class CachedMarketSnapshot(
 class OfflineCacheRepository(
     private val database: AlKamelDatabase,
     private val networkMonitor: NetworkMonitor,
-    private val remoteDataSource: MarketRemoteDataSource = MarketRemoteDataSource()
+    private val remoteDataSource: MarketRemoteDataSource = MarketRemoteDataSource(),
+    private val webScraper: GoldWebScraperRepository = GoldWebScraperRepository()
 ) {
     companion object {
         private const val SETTING_MANUAL_OFFLINE = "manual_offline_mode"
@@ -144,11 +146,22 @@ class OfflineCacheRepository(
         )
     }
 
+    /**
+     * Full automatic background scrape & Room sync:
+     * 1) Scrapes Global XAU/USD + intraday candles via Jsoup / open market endpoints.
+     * 2) Scrapes Yemen (Sana'a) local gold karats (24..12) + Sana'a USD/YER rate via Jsoup.
+     * 3) Computes automatic estimated Sana'a prices («سعر تقديري محسوب من بيانات السوق»)
+     *    whenever a direct published Sana'a table is unreachable, never fabricating data.
+     */
+    suspend fun syncAllMarketDataAuto(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
+        refreshGlobalMarket(provider, isEffectivelyOffline)
+    }
+
     suspend fun refreshGlobalMarket(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
         if (isEffectivelyOffline) {
             syncStateFlow.value = Pair(
                 false,
-                "وضع عدم الاتصال نشط — يعرض التطبيق آخر بيانات مخزنة محلياً دون تحديث مباشر."
+                "وضع عدم الاتصال نشط — يعرض التطبيق آخر بيانات تم سحبها وتخزينها محلياً."
             )
             return
         }
@@ -156,8 +169,12 @@ class OfflineCacheRepository(
         syncStateFlow.value = Pair(true, null)
 
         val result = remoteDataSource.fetchGlobalGold(provider)
+        var latestOunceUsd: Double? = database.savedPriceDao().getByAssetKey(AssetKeys.GLOBAL_XAU_USD)?.spotPrice
+        var globalError: String? = null
+
         result.fold(
             onSuccess = { remote ->
+                latestOunceUsd = remote.ounceUsd
                 val previous = database.savedPriceDao().getByAssetKey(AssetKeys.GLOBAL_XAU_USD)
                 val prevClose = remote.previousCloseUsd ?: previous?.spotPrice
                 val changeAmt = remote.changeUsd ?: prevClose?.let { remote.ounceUsd - it }
@@ -214,33 +231,99 @@ class OfflineCacheRepository(
                         )
                     )
                 }
+            },
+            onFailure = { error ->
+                globalError = error.message ?: "تعذر الاتصال بمصادر الذهب العالمية. يعرض التطبيق آخر بيانات مخزنة."
+            }
+        )
 
-                // Also refresh international FX reference quietly without overriding user's local Sana'a FX
-                remoteDataSource.fetchInternationalFx().onSuccess { fx ->
+        // Step 2: Refresh international FX reference quietly
+        remoteDataSource.fetchInternationalFx().onSuccess { fx ->
+            database.savedPriceDao().upsert(
+                SavedPriceEntity(
+                    assetKey = AssetKeys.FX_USD_YER_INTERNATIONAL,
+                    titleAr = "سعر الصرف الدولي المرجعي (USD/YER)",
+                    marketType = "FX",
+                    karat = null,
+                    currency = "YER",
+                    spotPrice = fx.usdToYerInternational,
+                    isConfirmed = false,
+                    sourceLabel = fx.sourceLabelAr,
+                    updatedAtMillis = fx.fetchedAtMillis
+                )
+            )
+        }
+
+        // Step 3: Scrape Yemen (Sana'a) local gold karats & USD/YER rate via Jsoup
+        webScraper.scrapeSanaaLocalMarket(latestOunceUsd).onSuccess { sanaa ->
+            val existingFx = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)
+            val userManuallyLockedFx = existingFx != null &&
+                existingFx.sourceLabel.contains("تعديل يدوي") &&
+                !sanaa.fxIsConfirmed
+
+            if (sanaa.usdToYerRate != null && sanaa.usdToYerRate > 0.0 && !userManuallyLockedFx) {
+                val prevFx = existingFx?.spotPrice
+                val chg = prevFx?.let { sanaa.usdToYerRate - it }
+                val chgPct = if (prevFx != null && prevFx > 0.0 && chg != null) (chg / prevFx) * 100.0 else null
+                database.savedPriceDao().upsert(
+                    SavedPriceEntity(
+                        assetKey = AssetKeys.FX_USD_YER,
+                        titleAr = "سعر صرف الدولار – صنعاء (USD/YER)",
+                        marketType = "FX",
+                        karat = null,
+                        currency = "YER",
+                        spotPrice = sanaa.usdToYerRate,
+                        buyPrice = sanaa.usdToYerBuy,
+                        sellPrice = sanaa.usdToYerSell ?: sanaa.usdToYerRate,
+                        previousPrice = prevFx,
+                        changeAmount = chg,
+                        changePercent = chgPct,
+                        isConfirmed = sanaa.fxIsConfirmed,
+                        sourceLabel = sanaa.fxSourceLabelAr,
+                        updatedAtMillis = sanaa.fetchedAtMillis
+                    )
+                )
+            }
+
+            // Persist all scraped or estimated local Sana'a karats (24, 22, 21, 18, 14, 12)
+            sanaa.karatQuotes.values.forEach { quote ->
+                val key = AssetKeys.localSanaaKarat(quote.karat)
+                val existingKarat = database.savedPriceDao().getByAssetKey(key)
+                // Do not overwrite a manually entered confirmed quote with an unconfirmed estimate
+                val keepManualConfirmed = existingKarat != null &&
+                    existingKarat.isConfirmed &&
+                    existingKarat.sourceLabel.contains("تعديل يدوي") &&
+                    !quote.isConfirmed
+
+                if (!keepManualConfirmed) {
+                    val prevSpot = existingKarat?.sellPrice ?: existingKarat?.spotPrice
+                    val newRef = quote.sellYer ?: quote.spotYer
+                    val chg = prevSpot?.let { newRef - it }
+                    val chgPct = if (prevSpot != null && prevSpot > 0.0 && chg != null) (chg / prevSpot) * 100.0 else null
+
                     database.savedPriceDao().upsert(
                         SavedPriceEntity(
-                            assetKey = AssetKeys.FX_USD_YER_INTERNATIONAL,
-                            titleAr = "سعر الصرف الدولي المرجعي (USD/YER)",
-                            marketType = "FX",
-                            karat = null,
+                            assetKey = key,
+                            titleAr = "ذهب محلي صنعاء – عيار ${quote.karat}",
+                            marketType = "LOCAL_SANAA",
+                            karat = quote.karat,
                             currency = "YER",
-                            spotPrice = fx.usdToYerInternational,
-                            isConfirmed = false,
-                            sourceLabel = fx.sourceLabelAr,
-                            updatedAtMillis = fx.fetchedAtMillis
+                            spotPrice = quote.spotYer,
+                            buyPrice = quote.buyYer,
+                            sellPrice = quote.sellYer,
+                            previousPrice = prevSpot,
+                            changeAmount = chg,
+                            changePercent = chgPct,
+                            isConfirmed = quote.isConfirmed,
+                            sourceLabel = quote.sourceLabelAr,
+                            updatedAtMillis = sanaa.fetchedAtMillis
                         )
                     )
                 }
-
-                syncStateFlow.value = Pair(false, null)
-            },
-            onFailure = { error ->
-                syncStateFlow.value = Pair(
-                    false,
-                    error.message ?: "تعذر الاتصال بمزود أسعار الذهب العالمية. يعرض التطبيق آخر بيانات مخزنة."
-                )
             }
-        )
+        }
+
+        syncStateFlow.value = Pair(false, globalError)
     }
 
     suspend fun saveManualReferenceQuote(

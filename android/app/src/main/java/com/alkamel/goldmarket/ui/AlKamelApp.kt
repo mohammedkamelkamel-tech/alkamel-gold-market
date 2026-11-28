@@ -329,7 +329,7 @@ fun AlKamelApp(
                 composable(route = AlKamelSection.GLOBAL_VS_LOCAL_ROUTE) {
                     GlobalVsLocalComparisonScreen(
                         snapshot = cachedSnapshot,
-                        onOpenRecordQuote = { showRecordQuoteDialog = true }
+                        onRefreshAllMarketData = onRefreshGlobal
                     )
                 }
 

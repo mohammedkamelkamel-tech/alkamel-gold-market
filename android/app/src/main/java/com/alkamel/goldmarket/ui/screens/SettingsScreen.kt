@@ -67,6 +67,7 @@ fun SettingsScreen(
     onExportBackupJson: () -> String,
     onClearLocalCache: (keepForecasts: Boolean) -> Unit,
     onOpenForecastHistory: () -> Unit,
+    onOpenManualOverride: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantics = LocalAlKamelSemanticColors.current
@@ -402,6 +403,21 @@ fun SettingsScreen(
 
                     OutlinedButton(onClick = onOpenForecastHistory, modifier = Modifier.fillMaxWidth()) {
                         Text("استعراض سجل التوقعات الموثق")
+                    }
+
+                    HorizontalDivider(color = semantics.subtleBorder)
+                    Text(
+                        text = "خيار ثانوي: تعديل يدوي اختياري لسعر الصرف",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "يعتمد التطبيق على السحب التلقائي من المواقع المفتوحة (Jsoup). استخدم هذا الخيار فقط إذا أردت ضبط سعر صرف الدولار في صنعاء يدوياً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = onOpenManualOverride, modifier = Modifier.fillMaxWidth()) {
+                        Text("تعديل يدوي اختياري لسعر الصرف / السعر المحلي")
                     }
 
                     OutlinedButton(onClick = { onClearLocalCache(true) }, modifier = Modifier.fillMaxWidth()) {

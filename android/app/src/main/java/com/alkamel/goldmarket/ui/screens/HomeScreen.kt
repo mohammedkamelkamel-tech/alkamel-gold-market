@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,7 +44,7 @@ import com.alkamel.goldmarket.ui.components.formatNumber
 fun HomeScreen(
     snapshot: CachedMarketSnapshot,
     onNavigateToSection: (AlKamelSection) -> Unit,
-    onOpenRecordQuote: () -> Unit,
+    onRefreshAllMarketData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantics = LocalAlKamelSemanticColors.current
@@ -164,16 +164,17 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onOpenRecordQuote,
+                            onClick = onRefreshAllMarketData,
+                            enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AddCircleOutline,
+                                imageVector = Icons.Rounded.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تسجيل سعر فعلي")
+                            Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث تلقائي")
                         }
                         OutlinedButton(
                             onClick = { onNavigateToSection(AlKamelSection.GOLD_CALCULATOR) },
@@ -203,9 +204,8 @@ fun HomeScreen(
                         "${formatNumber(globalOunce.spotPrice, 2)} USD"
                     } else "—",
                     detailText = if (globalOunce != null) {
-                        val cert = if (globalOunce.isConfirmed) "مؤكد" else "تقديري"
-                        "$cert · ${globalOunce.sourceLabel}"
-                    } else "لا يوجد سعر مسجل بعد",
+                        "${globalOunce.sourceLabel} · ${formatArabicTimestamp(globalOunce.updatedAtMillis)}"
+                    } else "جاري السحب التلقائي من مواقع البورصة",
                     onClick = { onNavigateToSection(AlKamelSection.GLOBAL_GOLD) }
                 )
 
@@ -213,13 +213,13 @@ fun HomeScreen(
                     title = sanaa21?.titleAr ?: "الذهب المحلي – صنعاء (عيار 21)",
                     primaryValue = if (sanaa21 != null && (sanaa21.sellPrice != null || sanaa21.buyPrice != null)) {
                         "بيع: ${formatNumber(sanaa21.sellPrice, 0)} · شراء: ${formatNumber(sanaa21.buyPrice, 0)} YER"
+                    } else if (sanaa21?.spotPrice != null) {
+                        "${formatNumber(sanaa21.spotPrice, 0)} YER"
                     } else "—",
                     detailText = if (sanaa21 != null) {
-                        val spread = if (sanaa21.sellPrice != null && sanaa21.buyPrice != null) {
-                            "الفرق: ${formatNumber(sanaa21.sellPrice - sanaa21.buyPrice, 0)} YER"
-                        } else sanaa21.sourceLabel
-                        spread
-                    } else "لا يوجد سعر مسجل بعد",
+                        val cert = if (sanaa21.isConfirmed) sanaa21.sourceLabel else "سعر تقديري محسوب من بيانات السوق"
+                        "$cert · ${formatArabicTimestamp(sanaa21.updatedAtMillis)}"
+                    } else "يُجلب تلقائياً من مواقع اليمن أو يُحسب تقديرياً",
                     onClick = { onNavigateToSection(AlKamelSection.LOCAL_GOLD_SANAA) }
                 )
 
@@ -228,7 +228,9 @@ fun HomeScreen(
                     primaryValue = if (fxRate?.spotPrice != null) {
                         "${formatNumber(fxRate.spotPrice, 2)} YER"
                     } else "—",
-                    detailText = fxRate?.sourceLabel ?: "يُستخدم لتحويل القيم في حاسبة الذهب",
+                    detailText = if (fxRate != null) {
+                        "${fxRate.sourceLabel} · ${formatArabicTimestamp(fxRate.updatedAtMillis)}"
+                    } else "يُجلب تلقائياً لحساب أسعار صنعاء والذهب",
                     onClick = { onNavigateToSection(AlKamelSection.GOLD_CALCULATOR) }
                 )
             }

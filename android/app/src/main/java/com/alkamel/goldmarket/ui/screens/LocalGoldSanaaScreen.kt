@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +48,7 @@ import com.alkamel.goldmarket.ui.components.formatNumber
 @Composable
 fun LocalGoldSanaaScreen(
     snapshot: CachedMarketSnapshot,
-    onOpenRecordQuote: () -> Unit,
+    onRefreshAllMarketData: () -> Unit,
     onOpenComparison: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,13 +97,13 @@ fun LocalGoldSanaaScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "السعر تقديري ومحسوب، وليس سعرًا مؤكدًا من محلات الذهب",
+                                text = "سعر تقديري محسوب من بيانات السوق",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = semantics.neutralWarning
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "للعيارات التي لا يتوفر لها سعر محلي مؤكد، يُعرض سعر الذهب الخام المحسوب من السعر العالمي وسعر الصرف المحلي في صنعاء فقط مع التمييز الصريح عن سعر البيع الفعلي.",
+                                text = "عند تعذر سحب سعر محلي مؤكد لليمن من المواقع المنشورة، يحسب التطبيق السعر التقديري تلقائياً من السعر العالمي المستخرج وسعر الصرف في صنعاء، ويمكن تعديل سعر الصرف يدوياً من الإعدادات عند الحاجة.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -159,22 +159,32 @@ fun LocalGoldSanaaScreen(
                         )
                     }
 
+                    if (localFxEntity != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "المصدر: ${localFxEntity.sourceLabel} · آخر تحديث: ${formatArabicTimestamp(localFxEntity.updatedAtMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onOpenRecordQuote,
+                            onClick = onRefreshAllMarketData,
+                            enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AddCircleOutline,
+                                imageVector = Icons.Rounded.Refresh,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تسجيل سعر صنعاء")
+                            Text(if (snapshot.isSyncing) "جاري السحب..." else "تحديث تلقائي لصنعاء")
                         }
                         OutlinedButton(
                             onClick = onOpenComparison,
@@ -349,7 +359,7 @@ private fun LocalKaratDetailCard(
             if (!isConfirmedLocal) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "السعر تقديري ومحسوب، وليس سعرًا مؤكدًا من محلات الذهب.",
+                    text = "سعر تقديري محسوب من بيانات السوق.",
                     style = MaterialTheme.typography.labelMedium,
                     color = semantics.neutralWarning
                 )
@@ -357,7 +367,7 @@ private fun LocalKaratDetailCard(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "المصدر: ${direct?.sourceLabel ?: "حساب رياضي من الأونصة العالمية وصرف صنعاء"} · التحديث: ${formatArabicTimestamp(direct?.updatedAtMillis ?: snapshot.lastUpdatedAtMillis)}",
+                text = "المصدر: ${direct?.sourceLabel ?: "سعر تقديري محسوب من بيانات السوق"} · التحديث: ${formatArabicTimestamp(direct?.updatedAtMillis ?: snapshot.lastUpdatedAtMillis)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -48,7 +48,7 @@ fun SectionScreenHost(
         AlKamelSection.HOME -> HomeScreen(
             snapshot = cachedSnapshot,
             onNavigateToSection = onNavigateToSection,
-            onOpenRecordQuote = onOpenRecordQuote
+            onRefreshAllMarketData = onRefreshGlobal
         )
         AlKamelSection.GLOBAL_GOLD -> GlobalGoldScreen(
             snapshot = cachedSnapshot,
@@ -58,7 +58,7 @@ fun SectionScreenHost(
         )
         AlKamelSection.LOCAL_GOLD_SANAA -> LocalGoldSanaaScreen(
             snapshot = cachedSnapshot,
-            onOpenRecordQuote = onOpenRecordQuote,
+            onRefreshAllMarketData = onRefreshGlobal,
             onOpenComparison = onOpenComparison
         )
         AlKamelSection.SMART_ANALYSIS -> SmartAnalysisScreen(
@@ -82,7 +82,7 @@ fun SectionScreenHost(
         )
         AlKamelSection.MARKET_FORECASTS -> MarketForecastsScreen(
             snapshot = cachedSnapshot,
-            onOpenRecordQuote = onOpenRecordQuote,
+            onRefreshAllMarketData = onRefreshGlobal,
             onOpenSmartAnalysis = { onNavigateToSection(AlKamelSection.SMART_ANALYSIS) }
         )
         AlKamelSection.NEWS -> EconomicNewsScreen(
@@ -104,7 +104,7 @@ fun SectionScreenHost(
         )
         AlKamelSection.GOLD_CALCULATOR -> GoldCalculatorScreen(
             snapshot = cachedSnapshot,
-            onOpenRecordQuote = onOpenRecordQuote
+            onRefreshAllMarketData = onRefreshGlobal
         )
         AlKamelSection.FORECAST_HISTORY -> ForecastHistoryScreen(
             snapshot = cachedSnapshot,
@@ -137,7 +137,8 @@ fun SectionScreenHost(
             onUpdateSetting = onUpdateSetting,
             onExportBackupJson = onExportBackupJson,
             onClearLocalCache = onClearLocalCache,
-            onOpenForecastHistory = { onNavigateToSection(AlKamelSection.FORECAST_HISTORY) }
+            onOpenForecastHistory = { onNavigateToSection(AlKamelSection.FORECAST_HISTORY) },
+            onOpenManualOverride = onOpenRecordQuote
         )
     }
 }

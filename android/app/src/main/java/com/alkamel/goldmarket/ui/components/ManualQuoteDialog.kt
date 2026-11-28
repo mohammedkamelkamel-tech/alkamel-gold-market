@@ -50,7 +50,7 @@ fun ManualQuoteDialog(
     var selectedKarat by remember { mutableIntStateOf(21) }
     var localBuyInput by remember { mutableStateOf("") }
     var localSellInput by remember { mutableStateOf("") }
-    var sourceInput by remember { mutableStateOf("إدخال مرجعي مباشر") }
+    var sourceInput by remember { mutableStateOf("تعديل يدوي اختياري من الإعدادات") }
     var isConfirmed by remember { mutableStateOf(true) }
 
     val parsedGlobal = globalOunceInput.trim().toDoubleOrNull()
@@ -66,7 +66,7 @@ fun ManualQuoteDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "تسجيل أسعار فعلية في الكاش المحلي",
+                text = "تعديل يدوي اختياري لسعر الصرف والأسعار",
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -78,7 +78,7 @@ fun ManualQuoteDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "أدخل الأسعار الحقيقية المتوفرة لديك لحفظها في قاعدة Room المحلية وتشغيل الحاسبة وتحليل حالة السوق بدون إنترنت.",
+                    text = "يجلب التطبيق الأسعار تلقائياً من مواقع البورصة المفتوحة. يمكنك استخدام هذا الخيار الثانوي فقط إذا رغبت في تعديل سعر صرف الدولار في صنعاء أو أي عيار محلي يدوياً.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -182,7 +182,7 @@ fun ManualQuoteDialog(
                         parsedBuy,
                         parsedSell,
                         isConfirmed,
-                        sourceInput.trim().ifEmpty { "إدخال مرجعي مباشر" }
+                        sourceInput.trim().ifEmpty { "تعديل يدوي اختياري من الإعدادات" }
                     )
                 }
             ) {
