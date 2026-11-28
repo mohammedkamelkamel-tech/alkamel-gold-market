@@ -1,10 +1,12 @@
 package com.alkamel.goldmarket.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,16 +45,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.alkamel.goldmarket.core.branding.AlKamelCompactLogo
+import com.alkamel.goldmarket.core.branding.AlKamelEmblemMark
 import com.alkamel.goldmarket.core.theme.LocalAlKamelSemanticColors
 import com.alkamel.goldmarket.data.local.entity.ForecastRecordEntity
 import com.alkamel.goldmarket.data.local.entity.PriceAlertEntity
 import com.alkamel.goldmarket.data.local.entity.WatchlistItemEntity
 import com.alkamel.goldmarket.data.remote.GoldMarketProvider
+import com.alkamel.goldmarket.data.repository.AssetKeys
 import com.alkamel.goldmarket.data.repository.CachedMarketSnapshot
 import com.alkamel.goldmarket.domain.ForecastMeta
 import com.alkamel.goldmarket.navigation.AlKamelSection
 import com.alkamel.goldmarket.navigation.NavigationGroup
 import com.alkamel.goldmarket.ui.components.ManualQuoteDialog
+import com.alkamel.goldmarket.ui.components.SanaaFxRateDialog
+import com.alkamel.goldmarket.ui.screens.AppGuideScreen
 import com.alkamel.goldmarket.ui.screens.GlobalVsLocalComparisonScreen
 import com.alkamel.goldmarket.ui.screens.MoreHubScreen
 import com.alkamel.goldmarket.ui.screens.SectionScreenHost
@@ -67,6 +74,8 @@ fun AlKamelApp(
     onToggleManualOffline: (Boolean) -> Unit,
     onSelectProvider: (GoldMarketProvider) -> Unit,
     onRefreshGlobal: () -> Unit,
+    onSaveSanaaFxRate: (Double) -> Unit,
+    onResetSanaaFxToAuto: () -> Unit,
     onSaveManualQuote: (
         globalOunceUsd: Double?,
         usdToYerRate: Double?,
@@ -97,6 +106,7 @@ fun AlKamelApp(
 ) {
     var showSplash by remember { mutableStateOf(true) }
     var showRecordQuoteDialog by remember { mutableStateOf(false) }
+    var showSanaaFxDialog by remember { mutableStateOf(false) }
 
     if (showSplash) {
         AlKamelSplashScreen(onFinished = { showSplash = false })
@@ -127,6 +137,22 @@ fun AlKamelApp(
             onSave = { globalUsd, fxYer, karat, buyYer, sellYer, confirmed, source ->
                 onSaveManualQuote(globalUsd, fxYer, karat, buyYer, sellYer, confirmed, source)
                 showRecordQuoteDialog = false
+            }
+        )
+    }
+
+    if (showSanaaFxDialog) {
+        SanaaFxRateDialog(
+            currentRateYer = cachedSnapshot.priceByKey(AssetKeys.FX_USD_YER)?.spotPrice,
+            isManualActive = cachedSnapshot.isManualSanaaFxActive,
+            onDismiss = { showSanaaFxDialog = false },
+            onSaveRate = { rateYer ->
+                onSaveSanaaFxRate(rateYer)
+                showSanaaFxDialog = false
+            },
+            onResetToAuto = {
+                onResetSanaaFxToAuto()
+                showSanaaFxDialog = false
             }
         )
     }
@@ -202,16 +228,21 @@ fun AlKamelApp(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = when (currentRoute) {
-                                AlKamelSection.GLOBAL_VS_LOCAL_ROUTE -> "مقارنة العالمي والمحلي"
-                                AlKamelSection.MORE_HUB_ROUTE -> "المزيد"
-                                else -> currentSection?.titleAr ?: "المزيد"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AlKamelEmblemMark(size = 30.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = when (currentRoute) {
+                                    AlKamelSection.GLOBAL_VS_LOCAL_ROUTE -> "مقارنة العالمي والمحلي"
+                                    AlKamelSection.APP_GUIDE_ROUTE -> "دليل استخدام التطبيق"
+                                    AlKamelSection.MORE_HUB_ROUTE -> "المزيد"
+                                    else -> currentSection?.titleAr ?: "المزيد"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -262,6 +293,7 @@ fun AlKamelApp(
                     }
 
                     val isMoreSelected = currentRoute == AlKamelSection.MORE_HUB_ROUTE ||
+                        currentRoute == AlKamelSection.APP_GUIDE_ROUTE ||
                         (currentSection != null && !currentSection.isBottomPrimary)
 
                     NavigationBarItem(
@@ -308,6 +340,7 @@ fun AlKamelApp(
                             onToggleManualOffline = onToggleManualOffline,
                             onSelectProvider = onSelectProvider,
                             onRefreshGlobal = onRefreshGlobal,
+                            onOpenSanaaFxDialog = { showSanaaFxDialog = true },
                             onOpenRecordQuote = { showRecordQuoteDialog = true },
                             onOpenComparison = { navigateToRoute(AlKamelSection.GLOBAL_VS_LOCAL_ROUTE) },
                             onAddAlert = onAddAlert,
@@ -333,8 +366,17 @@ fun AlKamelApp(
                     )
                 }
 
+                composable(route = AlKamelSection.APP_GUIDE_ROUTE) {
+                    AppGuideScreen(
+                        onOpenSanaaFxDialog = { showSanaaFxDialog = true }
+                    )
+                }
+
                 composable(route = AlKamelSection.MORE_HUB_ROUTE) {
                     MoreHubScreen(
+                        snapshot = cachedSnapshot,
+                        onOpenSanaaFxDialog = { showSanaaFxDialog = true },
+                        onOpenAppGuide = { navigateToRoute(AlKamelSection.APP_GUIDE_ROUTE) },
                         onSelectSection = { target ->
                             navigateToRoute(target.route)
                         }

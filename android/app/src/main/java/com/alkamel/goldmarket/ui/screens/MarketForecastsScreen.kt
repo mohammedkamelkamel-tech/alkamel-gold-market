@@ -45,6 +45,7 @@ import com.alkamel.goldmarket.domain.LocalSupplyDemand
 import com.alkamel.goldmarket.domain.MarketDirection
 import com.alkamel.goldmarket.domain.SmartAnalysisEngine
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.PracticalOutlookSection
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -212,6 +213,8 @@ fun MarketForecastsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                PracticalOutlookSection(outlook = sanaaReport.practicalOutlook)
+
                 sanaaReport.missingNoticeAr?.let {
                     Text(it, color = semantics.neutralWarning, style = MaterialTheme.typography.bodySmall)
                 }
@@ -222,7 +225,7 @@ fun MarketForecastsScreen(
                         onClick = onRefreshAllMarketData,
                         enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline
                     ) {
-                        Text(if (snapshot.isSyncing) "جاري السحب التلقائي..." else "سحب بيانات صنعاء والصرف تلقائياً")
+                        Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث بيانات صنعاء والصرف")
                     }
                 } else {
                     HorizontalDivider()
@@ -274,6 +277,7 @@ fun MarketForecastsScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = dirColor(globalReport.overallDirection)
                 )
+                PracticalOutlookSection(outlook = globalReport.practicalOutlook)
                 if (globalReport.expectedRangeMinUsd != null && globalReport.expectedRangeMaxUsd != null) {
                     Text(
                         text = "النطاق العالمي المتوقع: ${String.format(Locale.US, "$%,.2f – $%,.2f", globalReport.expectedRangeMinUsd, globalReport.expectedRangeMaxUsd)}",

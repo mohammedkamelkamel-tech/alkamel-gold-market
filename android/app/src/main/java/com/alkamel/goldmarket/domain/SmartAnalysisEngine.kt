@@ -28,10 +28,10 @@ enum class SmartForecastType(val labelAr: String) {
     WEAK_BULLISH("صعود ضعيف"),
     STRONG_BEARISH("هبوط قوي"),
     MODERATE_BEARISH("هبوط متوسط"),
-    WEAK_BEARISH("هبوط ضعيف"),
-    SIDEWAYS("اتجاه جانبي"),
-    WAIT("انتظار"),
-    UNCLEAR("غير واضح")
+    WEAK_BEARISH("ميل هابط خفيف"),
+    SIDEWAYS("استقرار ضمن نطاق محدود"),
+    WAIT("انتظار ومراقبة"),
+    UNCLEAR("بانتظار وضوح السوق")
 }
 
 enum class RiskLevel(val labelAr: String) {
@@ -79,7 +79,8 @@ data class SmartAnalysisReport(
     val expectedRangeMaxUsd: Double?,
     val alternativeScenarioAr: String,
     val disclaimerAr: String,
-    val supportResistance: SupportResistanceReport
+    val supportResistance: SupportResistanceReport,
+    val practicalOutlook: PracticalMarketOutlook
 )
 
 enum class LocalSupplyDemand(val labelAr: String) {
@@ -122,7 +123,8 @@ data class SanaaLocalForecastReport(
     val karatRanges: List<SanaaKaratRange>,
     val alternativeScenarioAr: String,
     val missingNoticeAr: String?,
-    val disclaimerAr: String
+    val disclaimerAr: String,
+    val practicalOutlook: PracticalMarketOutlook
 )
 
 object SmartAnalysisEngine {
@@ -432,11 +434,25 @@ object SmartAnalysisEngine {
         }
 
         val dirLabel = when (overallDir) {
-            MarketDirection.BULLISH -> "صاعد"
-            MarketDirection.BEARISH -> "هابط"
-            MarketDirection.NEUTRAL -> "محايد / جانبي"
-            MarketDirection.UNCLEAR -> "غير واضح"
+            MarketDirection.BULLISH -> "ميل صاعد"
+            MarketDirection.BEARISH -> "ميل هابط"
+            MarketDirection.NEUTRAL -> "استقرار وانتظار"
+            MarketDirection.UNCLEAR -> "بانتظار وضوح السوق"
         }
+
+        val practicalConflict = when {
+            conflict -> 0.80
+            forecastType == SmartForecastType.WAIT || forecastType == SmartForecastType.SIDEWAYS -> 0.68
+            else -> taConflictRatio.coerceIn(0.0, 0.75)
+        }
+        val practicalOutlook = MarketStatusEngine.buildPracticalOutlook(
+            hasEnoughData = taAvailable && completeness >= 40,
+            netBias = weightedBias,
+            conflictFactor = practicalConflict,
+            dataQuality = (completeness / 100.0).coerceIn(0.25, 1.0),
+            isOfflineOrStale = insufficient,
+            insufficientMessageAr = "البيانات المتاحة حالياً غير كافية لحساب نسب الارتفاع والانخفاض أو الشراء والبيع بدقة — اضغط «تحديث التحليل» لجلب أحدث حركة للسوق."
+        )
 
         return SmartAnalysisReport(
             horizon = horizon,
@@ -463,7 +479,8 @@ object SmartAnalysisEngine {
             expectedRangeMaxUsd = maxRange,
             alternativeScenarioAr = altScenario,
             disclaimerAr = PROBABILISTIC_DISCLAIMER_AR,
-            supportResistance = sr
+            supportResistance = sr,
+            practicalOutlook = practicalOutlook
         )
     }
 
@@ -480,20 +497,29 @@ object SmartAnalysisEngine {
         val fxRate = sanaaFx?.spotPrice
 
         if (globalOunce == null || fxRate == null || fxRate <= 0.0) {
+            val missingOutlook = MarketStatusEngine.buildPracticalOutlook(
+                hasEnoughData = false,
+                netBias = 0.0,
+                conflictFactor = 1.0,
+                dataQuality = 0.0,
+                isOfflineOrStale = true,
+                insufficientMessageAr = "يرجى تحديث السعر العالمي وتحديد سعر الدولار في صنعاء (YER) لحساب احتمالات الارتفاع والانخفاض ونسب الشراء والبيع لسوق صنعاء."
+            )
             return SanaaLocalForecastReport(
                 available = false,
-                outcomeLabelAr = "غير واضح (بيانات محلية ناقصة)",
+                outcomeLabelAr = "بانتظار سعر الدولار لصنعاء",
                 direction = MarketDirection.UNCLEAR,
                 confidencePercent = 0,
                 timeframeLabelAr = "${horizon.labelAr} · ${horizon.hintAr}",
                 factors = emptyList(),
                 reasonsAr = listOf(
-                    "يلزم توفر السعر العالمي للأونصة (XAU/USD) وسعر صرف الدولار في صنعاء (USD/YER) لحساب التوقع المحلي دون اختلاق أي أرقام."
+                    "يلزم توفر السعر العالمي للأونصة (XAU/USD) وسعر صرف الدولار في صنعاء (YER) لحساب التوقع المحلي دون اختلاق أي أرقام."
                 ),
                 karatRanges = emptyList(),
-                alternativeScenarioAr = "سجّل سعر صرف الدولار في صنعاء وحدّث الأونصة العالمية لتفعيل النطاق السعري التقديري.",
-                missingNoticeAr = "يرجى تسجيل سعر صرف الدولار في صنعاء أولاً.",
-                disclaimerAr = PROBABILISTIC_DISCLAIMER_AR
+                alternativeScenarioAr = "حدّد سعر صرف الدولار في صنعاء من صفحة «صنعاء» أو «المزيد» لتفعيل التوقع المحلي فوراً.",
+                missingNoticeAr = "يرجى تحديد سعر الدولار في صنعاء أولاً.",
+                disclaimerAr = PROBABILISTIC_DISCLAIMER_AR,
+                practicalOutlook = missingOutlook
             )
         }
 
@@ -571,6 +597,14 @@ object SmartAnalysisEngine {
         val ranges = listOf(buildRange(24, local24), buildRange(21, local21), buildRange(18, local18))
         val k21 = ranges[1]
 
+        val localPracticalOutlook = MarketStatusEngine.buildPracticalOutlook(
+            hasEnoughData = true,
+            netBias = bias.coerceIn(-1.0, 1.0),
+            conflictFactor = if (globalReport?.conflictDetected == true || abs(bias) < 0.20) 0.68 else 0.22,
+            dataQuality = (confidence / 100.0).coerceIn(0.35, 1.0),
+            isOfflineOrStale = snapshot.isEffectivelyOffline
+        )
+
         return SanaaLocalForecastReport(
             available = true,
             outcomeLabelAr = outcomeLabel,
@@ -580,13 +614,14 @@ object SmartAnalysisEngine {
             factors = factors,
             reasonsAr = listOf(
                 "الأونصة العالمية عند ${fmtUsd(globalOunce)} وسعر صرف صنعاء عند ${fmtYer(fxRate)}.",
-                "النطاق المتوقع لعيار 21 الخام يتراوح بين ${fmtYer(k21.minYer)} و${fmtYer(k21.maxYer)} (وليس رقماً مؤكداً).",
+                "النطاق المتوقع لعيار 21 الخام يتراوح بين ${fmtYer(k21.minYer)} و${fmtYer(k21.maxYer)} (تقديري وليس سعراً مؤكداً من محلات الذهب).",
                 "العرض والطلب (${supplyDemand.labelAr}) والظروف الاقتصادية (${economicState.labelAr}) أُدرجت ضمن التقييم."
             ),
             karatRanges = ranges,
             alternativeScenarioAr = "السيناريو البديل لصنعاء: أي تغير مفاجئ في سعر الصرف بأكثر من 1% أو انعكاس للأونصة العالمية سيُخرج عيار 21 من النطاق ${fmtYer(k21.minYer)} – ${fmtYer(k21.maxYer)}.",
-            missingNoticeAr = if (!isLocal21Confirmed) "تنبيه: المرجع المحلي محسوب من العالمي وصرف صنعاء لعدم تسجيل سعر محلات مؤكد." else null,
-            disclaimerAr = PROBABILISTIC_DISCLAIMER_AR
+            missingNoticeAr = if (!isLocal21Confirmed) "تنبيه: الأسعار المحلية المعروضة تقديرية ومحسوبة من السعر العالمي وسعر صرف صنعاء، وليست سعراً مؤكداً من محلات الذهب." else null,
+            disclaimerAr = PROBABILISTIC_DISCLAIMER_AR,
+            practicalOutlook = localPracticalOutlook
         )
     }
 }

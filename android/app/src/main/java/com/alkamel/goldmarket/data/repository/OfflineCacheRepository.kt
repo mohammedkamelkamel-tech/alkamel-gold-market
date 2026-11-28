@@ -57,7 +57,8 @@ data class CachedMarketSnapshot(
     val counts: LocalCacheCounts = LocalCacheCounts(),
     val selectedProvider: GoldMarketProvider = GoldMarketProvider.AUTO,
     val isSyncing: Boolean = false,
-    val lastNetworkError: String? = null
+    val lastNetworkError: String? = null,
+    val isManualSanaaFxActive: Boolean = false
 ) {
     val isEffectivelyOffline: Boolean
         get() = !isDeviceOnline || manualOfflineMode
@@ -78,6 +79,10 @@ class OfflineCacheRepository(
     companion object {
         private const val SETTING_MANUAL_OFFLINE = "manual_offline_mode"
         private const val SETTING_GOLD_PROVIDER = "selected_gold_provider"
+        const val SETTING_MANUAL_SANAA_FX_ENABLED = "manual_sanaa_fx_enabled"
+        const val SETTING_MANUAL_SANAA_FX_RATE = "manual_sanaa_fx_rate"
+        private const val TROY_OUNCE_GRAMS = 31.1034768
+        private val SANAA_KARATS = listOf(24, 22, 21, 18, 14, 12)
         private const val STALE_THRESHOLD_MILLIS = 30 * 60 * 1000L // 30 minutes
     }
 
@@ -111,6 +116,9 @@ class OfflineCacheRepository(
             else -> CacheFreshnessStatus.FRESH
         }
 
+        val manualSanaaFxEnabled = settingsMap[SETTING_MANUAL_SANAA_FX_ENABLED] == "true" &&
+            (settingsMap[SETTING_MANUAL_SANAA_FX_RATE]?.toDoubleOrNull() ?: 0.0) > 0.0
+
         CachedMarketSnapshot(
             prices = prices,
             recentHistory = history.sortedBy { it.recordedAtMillis },
@@ -132,7 +140,8 @@ class OfflineCacheRepository(
             ),
             selectedProvider = selectedProvider,
             isSyncing = extra.syncState.first,
-            lastNetworkError = extra.syncState.second
+            lastNetworkError = extra.syncState.second,
+            isManualSanaaFxActive = manualSanaaFxEnabled
         )
     }
 
@@ -159,10 +168,7 @@ class OfflineCacheRepository(
 
     suspend fun refreshGlobalMarket(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
         if (isEffectivelyOffline) {
-            syncStateFlow.value = Pair(
-                false,
-                "وضع عدم الاتصال نشط — يعرض التطبيق آخر بيانات تم سحبها وتخزينها محلياً."
-            )
+            syncStateFlow.value = Pair(false, null)
             return
         }
 
@@ -254,14 +260,17 @@ class OfflineCacheRepository(
             )
         }
 
-        // Step 3: Scrape Yemen (Sana'a) local gold karats & USD/YER rate via Jsoup
-        webScraper.scrapeSanaaLocalMarket(latestOunceUsd).onSuccess { sanaa ->
-            val existingFx = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)
-            val userManuallyLockedFx = existingFx != null &&
-                existingFx.sourceLabel.contains("تعديل يدوي") &&
-                !sanaa.fxIsConfirmed
+        // Step 3: Resolve user manual Sana'a FX priority before scraping local market
+        val manualFxEnabled = database.userSettingDao().getByKey(SETTING_MANUAL_SANAA_FX_ENABLED)?.value == "true"
+        val manualFxRate = if (manualFxEnabled) {
+            database.userSettingDao().getByKey(SETTING_MANUAL_SANAA_FX_RATE)?.value?.toDoubleOrNull()?.takeIf { it > 0.0 }
+        } else null
 
-            if (sanaa.usdToYerRate != null && sanaa.usdToYerRate > 0.0 && !userManuallyLockedFx) {
+        webScraper.scrapeSanaaLocalMarket(latestOunceUsd, manualFxRate).onSuccess { sanaa ->
+            val existingFx = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)
+            val shouldUpdateFx = manualFxRate != null || (sanaa.usdToYerRate != null && sanaa.usdToYerRate >= 450.0)
+
+            if (sanaa.usdToYerRate != null && sanaa.usdToYerRate > 0.0 && shouldUpdateFx) {
                 val prevFx = existingFx?.spotPrice
                 val chg = prevFx?.let { sanaa.usdToYerRate - it }
                 val chgPct = if (prevFx != null && prevFx > 0.0 && chg != null) (chg / prevFx) * 100.0 else null
@@ -285,12 +294,13 @@ class OfflineCacheRepository(
                 )
             }
 
-            // Persist all scraped or estimated local Sana'a karats (24, 22, 21, 18, 14, 12)
+            // Persist all scraped or recalculated local Sana'a karats (24, 22, 21, 18, 14, 12)
             sanaa.karatQuotes.values.forEach { quote ->
                 val key = AssetKeys.localSanaaKarat(quote.karat)
                 val existingKarat = database.savedPriceDao().getByAssetKey(key)
-                // Do not overwrite a manually entered confirmed quote with an unconfirmed estimate
-                val keepManualConfirmed = existingKarat != null &&
+                // Always recalculate when manual Sana'a FX is active; otherwise protect confirmed manual karat quotes
+                val keepManualConfirmed = manualFxRate == null &&
+                    existingKarat != null &&
                     existingKarat.isConfirmed &&
                     existingKarat.sourceLabel.contains("تعديل يدوي") &&
                     !quote.isConfirmed
@@ -324,6 +334,101 @@ class OfflineCacheRepository(
         }
 
         syncStateFlow.value = Pair(false, globalError)
+    }
+
+    /**
+     * Saves the user's real Sana'a USD/YER exchange rate and IMMEDIATELY recalculates
+     * all 6 Sana'a gold karats (24, 22, 21, 18, 14, 12) so every screen updates at once.
+     */
+    suspend fun saveManualSanaaFxRate(rateYer: Double) {
+        if (rateYer <= 0.0) return
+        val now = System.currentTimeMillis()
+
+        database.userSettingDao().upsert(
+            UserSettingEntity(
+                key = SETTING_MANUAL_SANAA_FX_ENABLED,
+                value = "true",
+                updatedAtMillis = now
+            )
+        )
+        database.userSettingDao().upsert(
+            UserSettingEntity(
+                key = SETTING_MANUAL_SANAA_FX_RATE,
+                value = rateYer.toString(),
+                updatedAtMillis = now
+            )
+        )
+
+        val existingFx = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)
+        val prevFx = existingFx?.spotPrice
+        val fxChg = prevFx?.let { rateYer - it }
+        val fxChgPct = if (prevFx != null && prevFx > 0.0 && fxChg != null) (fxChg / prevFx) * 100.0 else null
+
+        val entries = mutableListOf(
+            SavedPriceEntity(
+                assetKey = AssetKeys.FX_USD_YER,
+                titleAr = "سعر صرف الدولار – صنعاء (USD/YER)",
+                marketType = "FX",
+                karat = null,
+                currency = "YER",
+                spotPrice = rateYer,
+                buyPrice = null,
+                sellPrice = rateYer,
+                previousPrice = prevFx,
+                changeAmount = fxChg,
+                changePercent = fxChgPct,
+                isConfirmed = true,
+                sourceLabel = "سعر صرف صنعاء المحدد يدوياً",
+                updatedAtMillis = now
+            )
+        )
+
+        val globalOunce = database.savedPriceDao().getByAssetKey(AssetKeys.GLOBAL_XAU_USD)?.spotPrice
+        if (globalOunce != null && globalOunce > 0.0) {
+            for (karat in SANAA_KARATS) {
+                val key = AssetKeys.localSanaaKarat(karat)
+                val existing = database.savedPriceDao().getByAssetKey(key)
+                val prevSpot = existing?.sellPrice ?: existing?.spotPrice
+                val gramUsd = (globalOunce / TROY_OUNCE_GRAMS) * (karat.toDouble() / 24.0)
+                val newYer = gramUsd * rateYer
+                val chg = prevSpot?.let { newYer - it }
+                val chgPct = if (prevSpot != null && prevSpot > 0.0 && chg != null) (chg / prevSpot) * 100.0 else null
+
+                entries += SavedPriceEntity(
+                    assetKey = key,
+                    titleAr = "ذهب محلي صنعاء – عيار $karat",
+                    marketType = "LOCAL_SANAA",
+                    karat = karat,
+                    currency = "YER",
+                    spotPrice = newYer,
+                    buyPrice = null,
+                    sellPrice = null,
+                    previousPrice = prevSpot,
+                    changeAmount = chg,
+                    changePercent = chgPct,
+                    isConfirmed = false,
+                    sourceLabel = "محسوب وفق سعر صرف صنعاء المحدد يدوياً (${GoldWebScraperRepository.ESTIMATED_MARKET_LABEL_AR})",
+                    updatedAtMillis = now
+                )
+            }
+        }
+
+        database.savedPriceDao().upsertAll(entries)
+    }
+
+    /**
+     * Disables the manual Sana'a USD/YER override and immediately triggers automatic sync.
+     */
+    suspend fun resetManualSanaaFxAndSync(provider: GoldMarketProvider, isEffectivelyOffline: Boolean) {
+        val now = System.currentTimeMillis()
+        database.userSettingDao().upsert(
+            UserSettingEntity(
+                key = SETTING_MANUAL_SANAA_FX_ENABLED,
+                value = "false",
+                updatedAtMillis = now
+            )
+        )
+        syncAllMarketDataAuto(provider, isEffectivelyOffline)
     }
 
     suspend fun saveManualReferenceQuote(
@@ -370,23 +475,7 @@ class OfflineCacheRepository(
         }
 
         if (usdToYerRate != null && usdToYerRate > 0.0) {
-            val prev = database.savedPriceDao().getByAssetKey(AssetKeys.FX_USD_YER)?.spotPrice
-            val chg = prev?.let { usdToYerRate - it }
-            val chgPct = if (prev != null && prev > 0.0 && chg != null) (chg / prev) * 100.0 else null
-            entries += SavedPriceEntity(
-                assetKey = AssetKeys.FX_USD_YER,
-                titleAr = "سعر صرف الدولار – صنعاء",
-                marketType = "FX",
-                karat = null,
-                currency = "YER",
-                spotPrice = usdToYerRate,
-                previousPrice = prev,
-                changeAmount = chg,
-                changePercent = chgPct,
-                isConfirmed = isConfirmed,
-                sourceLabel = sourceLabel,
-                updatedAtMillis = now
-            )
+            saveManualSanaaFxRate(usdToYerRate)
         }
 
         if (localKarat != null && ((localBuyYer != null && localBuyYer > 0.0) || (localSellYer != null && localSellYer > 0.0))) {

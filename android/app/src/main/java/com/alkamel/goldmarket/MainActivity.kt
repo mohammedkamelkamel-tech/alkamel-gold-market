@@ -109,6 +109,19 @@ class MainActivity : AppCompatActivity() {
                             )
                         }
                     },
+                    onSaveSanaaFxRate = { rateYer ->
+                        coroutineScope.launch {
+                            cacheRepository.saveManualSanaaFxRate(rateYer)
+                        }
+                    },
+                    onResetSanaaFxToAuto = {
+                        coroutineScope.launch {
+                            cacheRepository.resetManualSanaaFxAndSync(
+                                cachedSnapshot.selectedProvider,
+                                cachedSnapshot.isEffectivelyOffline
+                            )
+                        }
+                    },
                     onSaveManualQuote = { globalUsd, fxYer, karat, buyYer, sellYer, confirmed, source ->
                         coroutineScope.launch {
                             cacheRepository.saveManualReferenceQuote(

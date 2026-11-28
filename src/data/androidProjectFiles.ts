@@ -7,7 +7,7 @@ import androidManifest from '../../android/app/src/main/AndroidManifest.xml?raw'
 import localesConfig from '../../android/app/src/main/res/xml/locales_config.xml?raw';
 import stringsXml from '../../android/app/src/main/res/values/strings.xml?raw';
 import themesXml from '../../android/app/src/main/res/values/themes.xml?raw';
-import icLauncherForeground from '../../android/app/src/main/res/drawable/ic_launcher_foreground.xml?raw';
+import splashLogoXml from '../../android/app/src/main/res/drawable/splash_logo.xml?raw';
 import icLauncherXml from '../../android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml?raw';
 import alKamelApplication from '../../android/app/src/main/java/com/alkamel/goldmarket/AlKamelApplication.kt?raw';
 import mainActivity from '../../android/app/src/main/java/com/alkamel/goldmarket/MainActivity.kt?raw';
@@ -312,14 +312,14 @@ export const ANDROID_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     category: 'Resources',
-    summaryAr: 'أيقونة التطبيق التكيفية (Adaptive Icon) بخلفية سوداء ورمز ذهبي وأيقونة أحادية.',
+    summaryAr: 'أيقونة التطبيق التكيفية (Adaptive Icon) المرتبطة بالشعار الرسمي المعتمد بجميع المقاسات.',
     content: icLauncherXml,
   },
   {
-    path: 'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
+    path: 'android/app/src/main/res/drawable/splash_logo.xml',
     category: 'Resources',
-    summaryAr: 'الرمز الذهبي المثمّن المبسط عالي الوضوح للأحجام الصغيرة داخل منطقة الأمان.',
-    content: icLauncherForeground,
+    summaryAr: 'شعار شاشة البداية الرسمي (Splash Logo) بحواف آمنة لأجهزة أندرويد 12 فأحدث.',
+    content: splashLogoXml,
   },
   {
     path: 'android/app/src/main/java/com/alkamel/goldmarket/AlKamelApplication.kt',

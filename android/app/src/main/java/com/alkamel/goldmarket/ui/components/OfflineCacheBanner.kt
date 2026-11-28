@@ -52,30 +52,30 @@ fun OfflineCacheBanner(
     val (icon, title, subtitle, tint) = when (snapshot.freshnessStatus) {
         CacheFreshnessStatus.OFFLINE_CACHED -> Quadruple(
             Icons.Rounded.CloudOff,
-            "وضع عدم الاتصال — بيانات مخزنة غير مباشرة",
-            "آخر تحديث محفوظ: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}. البيانات معروضة من قاعدة Room المحلية.",
+            "وضع عدم الاتصال — آخر أسعار محفوظة",
+            "آخر تحديث محفوظ: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}. يعرض التطبيق آخر الأسعار المحفوظة على جهازك.",
             semantics.neutralWarning
         )
         CacheFreshnessStatus.STALE -> Quadruple(
             Icons.Rounded.Update,
-            "بيانات مخزنة قديمة (غير محدثة مؤخراً)",
-            "آخر تحديث محفوظ: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}. يُنصح بتحديث الأسعار عند توفر الاتصال.",
+            "الأسعار غير محدثة مؤخراً",
+            "آخر تحديث محفوظ: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}. اضغط على تحديث لجلب أحدث أسعار السوق.",
             semantics.neutralWarning
         )
         CacheFreshnessStatus.FRESH -> Quadruple(
             Icons.Rounded.CloudDone,
-            "بيانات محفوظة ومحدثة في قاعدة Room المحلية",
-            "آخر تحديث: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
+            "الأسعار محدّثة وجاهزة",
+            "آخر تحديث مباشر من السوق: ${formatArabicTimestamp(snapshot.lastUpdatedAtMillis)}",
             semantics.bullish
         )
         CacheFreshnessStatus.EMPTY -> Quadruple(
             if (snapshot.isEffectivelyOffline) Icons.Rounded.CloudOff else Icons.Rounded.Info,
             if (snapshot.isEffectivelyOffline) {
-                "وضع عدم الاتصال — لا توجد بيانات مخزنة بعد"
+                "وضع عدم الاتصال — لا توجد أسعار محفوظة بعد"
             } else {
-                "قاعدة البيانات المحلية (Room) جاهزة — لا توجد أسعار مخزنة بعد"
+                "جاري تجهيز الأسعار"
             },
-            "لا يتم عرض أي أسعار مختلقة. سجّل سعراً مرجعياً حقيقياً لتفعيل التحليل والحاسبة والعمل بدون إنترنت.",
+            "لا يعرض التطبيق أي أسعار وهمية. يتم جلب الأسعار الحقيقية من السوق تلقائياً عند توفر الاتصال.",
             semantics.unclear
         )
     }

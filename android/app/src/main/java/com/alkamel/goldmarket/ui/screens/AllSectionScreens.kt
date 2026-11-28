@@ -22,6 +22,7 @@ fun SectionScreenHost(
     onToggleManualOffline: (Boolean) -> Unit,
     onSelectProvider: (GoldMarketProvider) -> Unit,
     onRefreshGlobal: () -> Unit,
+    onOpenSanaaFxDialog: () -> Unit,
     onOpenRecordQuote: () -> Unit,
     onOpenComparison: () -> Unit,
     onAddAlert: (assetKey: String, titleAr: String, condition: String, targetPrice: Double, currency: String) -> Unit,
@@ -59,6 +60,7 @@ fun SectionScreenHost(
         AlKamelSection.LOCAL_GOLD_SANAA -> LocalGoldSanaaScreen(
             snapshot = cachedSnapshot,
             onRefreshAllMarketData = onRefreshGlobal,
+            onOpenSanaaFxDialog = onOpenSanaaFxDialog,
             onOpenComparison = onOpenComparison
         )
         AlKamelSection.SMART_ANALYSIS -> SmartAnalysisScreen(

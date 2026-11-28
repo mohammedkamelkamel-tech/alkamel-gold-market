@@ -184,6 +184,7 @@ enum class AlKamelSection(
     companion object {
         const val MORE_HUB_ROUTE = "more_hub"
         const val GLOBAL_VS_LOCAL_ROUTE = "global_vs_local"
+        const val APP_GUIDE_ROUTE = "app_guide"
         val moreHubIcon: ImageVector = Icons.Rounded.GridView
 
         val bottomPrimarySections: List<AlKamelSection> = entries.filter { it.isBottomPrimary }

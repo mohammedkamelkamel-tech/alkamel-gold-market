@@ -186,7 +186,7 @@ fun ManualQuoteDialog(
                     )
                 }
             ) {
-                Text("حفظ في Room")
+                Text("حفظ التعديلات")
             }
         },
         dismissButton = {

@@ -2,10 +2,9 @@ package com.alkamel.goldmarket.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +39,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alkamel.goldmarket.core.theme.LocalAlKamelSemanticColors
 import com.alkamel.goldmarket.data.remote.GoldMarketProvider
@@ -48,11 +48,9 @@ import com.alkamel.goldmarket.data.repository.AssetKeys
 import com.alkamel.goldmarket.data.repository.CachedMarketSnapshot
 import com.alkamel.goldmarket.domain.GoldCalculatorEngine
 import com.alkamel.goldmarket.domain.GoldKarat
-import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
 import com.alkamel.goldmarket.ui.components.formatArabicTimestamp
 import com.alkamel.goldmarket.ui.components.formatNumber
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlobalGoldScreen(
     snapshot: CachedMarketSnapshot,
@@ -67,16 +65,35 @@ fun GlobalGoldScreen(
     val changeAmt = globalEntity?.changeAmount
     val changePct = globalEntity?.changePercent
 
+    val openProviders = GoldMarketProvider.entries.filter { !it.requiresApiKey }
+    val activeSourceDisplay = when {
+        snapshot.selectedProvider == GoldMarketProvider.GOLDPRICE_ORG -> "GoldPrice.org"
+        snapshot.selectedProvider == GoldMarketProvider.GOLD_API_COM -> "Gold-API.com"
+        !globalEntity?.sourceLabel.isNullOrBlank() -> globalEntity!!.sourceLabel
+        else -> snapshot.selectedProvider.labelAr
+    }
+
     val sparklineValues = snapshot.recentHistory
         .filter { it.assetKey == AssetKeys.GLOBAL_XAU_USD }
         .takeLast(24)
         .map { it.closePrice }
 
     val (directionLabel, directionColor, directionIcon) = when {
-        changePct == null -> Triple("غير محدد", semantics.unclear, Icons.Rounded.Remove)
+        changePct == null -> Triple("بانتظار الحركة", semantics.unclear, Icons.Rounded.Remove)
         changePct > 0.05 -> Triple("صعود", semantics.bullish, Icons.Rounded.ArrowUpward)
         changePct < -0.05 -> Triple("هبوط", semantics.bearish, Icons.Rounded.ArrowDownward)
-        else -> Triple("استقرار / حياد", semantics.neutralWarning, Icons.Rounded.Remove)
+        else -> Triple("استقرار", semantics.neutralWarning, Icons.Rounded.Remove)
+    }
+
+    val connectionStatusText = if (snapshot.isEffectivelyOffline) {
+        "🟡 غير متصل – آخر سعر محفوظ"
+    } else {
+        "🟢 متصل – تحديث مباشر"
+    }
+    val connectionStatusColor = if (snapshot.isEffectivelyOffline) {
+        semantics.neutralWarning
+    } else {
+        semantics.bullish
     }
 
     LazyColumn(
@@ -84,9 +101,9 @@ fun GlobalGoldScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { OfflineCacheBanner(snapshot = snapshot) }
-
-        snapshot.lastNetworkError?.let { netError ->
+        // Show transient network error ONLY while online (never duplicate offline message)
+        val netError = snapshot.lastNetworkError
+        if (!snapshot.isEffectivelyOffline && !netError.isNullOrBlank()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -104,7 +121,7 @@ fun GlobalGoldScreen(
             }
         }
 
-        // Provider Switcher & Refresh Controls
+        // Clean, Organized Global Data Source Card (Open Sources Only)
         item {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -112,20 +129,37 @@ fun GlobalGoldScreen(
                 border = BorderStroke(1.dp, semantics.subtleBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Top Row: Title + Active Source & Refresh Button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "مصدر البيانات العالمي",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "مصدر البيانات العالمي",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "المصدر النشط: $activeSourceDisplay",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
                         Button(
                             onClick = onRefreshGlobal,
-                            enabled = !snapshot.isSyncing
+                            enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             if (snapshot.isSyncing) {
                                 CircularProgressIndicator(
@@ -140,29 +174,91 @@ fun GlobalGoldScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث مباشر")
+                            Text(
+                                text = if (snapshot.isSyncing) "جاري التحديث..." else "تحديث الأسعار",
+                                maxLines = 1
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Single Organized Status & Timestamp Line
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, connectionStatusColor.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        GoldMarketProvider.entries.forEach { provider ->
-                            FilterChip(
-                                selected = snapshot.selectedProvider == provider,
-                                onClick = { onSelectProvider(provider) },
-                                label = {
-                                    Text(
-                                        text = if (provider.requiresApiKey && !provider.isConfigured()) {
-                                            "${provider.labelAr} (مفتاح)"
-                                        } else {
-                                            provider.labelAr
-                                        }
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = connectionStatusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = connectionStatusColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = formatArabicTimestamp(globalEntity?.updatedAtMillis ?: snapshot.lastUpdatedAtMillis),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Equal-Width Clean Open Source Buttons (Paid-key sources live in Settings only)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        openProviders.forEach { provider ->
+                            val isSelected = snapshot.selectedProvider == provider
+                            val shortLabel = when (provider) {
+                                GoldMarketProvider.AUTO -> "تلقائي"
+                                GoldMarketProvider.GOLDPRICE_ORG -> "GoldPrice.org"
+                                GoldMarketProvider.GOLD_API_COM -> "Gold-API.com"
+                                else -> provider.labelAr
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.4.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else semantics.subtleBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSelectProvider(provider) }
+                            ) {
+                                Text(
+                                    text = shortLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -264,7 +360,7 @@ fun GlobalGoldScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "المصدر: ${globalEntity?.sourceLabel ?: "غير متصل بعد"} · آخر تحديث: ${formatArabicTimestamp(globalEntity?.updatedAtMillis)}",
+                        text = "المصدر: ${globalEntity?.sourceLabel ?: activeSourceDisplay} · آخر تحديث: ${formatArabicTimestamp(globalEntity?.updatedAtMillis)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

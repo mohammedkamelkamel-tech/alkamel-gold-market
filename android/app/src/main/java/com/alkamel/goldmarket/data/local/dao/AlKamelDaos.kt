@@ -110,6 +110,9 @@ interface UserSettingDao {
     @Query("SELECT value FROM user_settings WHERE `key` = :key LIMIT 1")
     fun observeValue(key: String): Flow<String?>
 
+    @Query("SELECT * FROM user_settings WHERE `key` = :key LIMIT 1")
+    suspend fun getByKey(key: String): UserSettingEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(setting: UserSettingEntity)
 

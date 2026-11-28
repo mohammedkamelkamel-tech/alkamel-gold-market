@@ -122,7 +122,7 @@ fun AlertsScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "تنبيهات الأسعار العالمية، إشارات التحليل، الذهب المحلي في صنعاء لكل عيار، والأخبار والتقويم الاقتصادي — محفوظة في قاعدة Room المحلية دون تنبيهات وهمية.",
+                    text = "تنبيهات الأسعار العالمية، إشارات التحليل، الذهب المحلي في صنعاء لكل عيار، والأخبار والتقويم الاقتصادي — محفوظة على جهازك دون أي تنبيهات وهمية.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

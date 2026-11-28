@@ -89,7 +89,7 @@ fun AlKamelSplashScreen(
                 .scale(scale.value)
                 .alpha(alpha.value)
         ) {
-            AlKamelFullLogo(emblemSize = 104.dp)
+            AlKamelFullLogo(emblemSize = 156.dp)
 
             Spacer(modifier = Modifier.height(28.dp))
 

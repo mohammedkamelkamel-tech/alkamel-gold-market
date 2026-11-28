@@ -65,7 +65,7 @@ fun AnalysisAccuracyScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "تُحتسب جميع النسب أدناه من التوقعات المحفوظة والمقيّمة فعلياً في قاعدة Room المحلية فقط دون أي نسب وهمية.",
+                        text = "تُحتسب جميع النسب أدناه من التوقعات المحفوظة والمقيّمة فعلياً فقط دون أي نسب وهمية.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

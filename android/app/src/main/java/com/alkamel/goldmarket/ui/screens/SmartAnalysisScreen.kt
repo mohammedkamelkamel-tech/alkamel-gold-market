@@ -47,6 +47,7 @@ import com.alkamel.goldmarket.domain.MarketDirection
 import com.alkamel.goldmarket.domain.RiskLevel
 import com.alkamel.goldmarket.domain.SmartAnalysisEngine
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.PracticalOutlookSection
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -227,7 +228,7 @@ fun SmartAnalysisScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "التوقع الأقرب · ${report.horizon.labelAr} (${report.horizon.hintAr})",
+                    text = "ملخص التحليل والقرار · ${report.horizon.labelAr} (${report.horizon.hintAr})",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -241,6 +242,10 @@ fun SmartAnalysisScreen(
                     text = "الاتجاه العام: ${report.overallDirectionLabelAr} · قوة الإشارة: ${report.strengthTierLabelAr}",
                     style = MaterialTheme.typography.bodyMedium
                 )
+
+                PracticalOutlookSection(outlook = report.practicalOutlook)
+
+                HorizontalDivider()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

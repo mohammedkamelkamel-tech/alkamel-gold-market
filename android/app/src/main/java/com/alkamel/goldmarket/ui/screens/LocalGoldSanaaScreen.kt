@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import com.alkamel.goldmarket.ui.components.formatNumber
 fun LocalGoldSanaaScreen(
     snapshot: CachedMarketSnapshot,
     onRefreshAllMarketData: () -> Unit,
+    onOpenSanaaFxDialog: () -> Unit,
     onOpenComparison: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -103,7 +105,7 @@ fun LocalGoldSanaaScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "عند تعذر سحب سعر محلي مؤكد لليمن من المواقع المنشورة، يحسب التطبيق السعر التقديري تلقائياً من السعر العالمي المستخرج وسعر الصرف في صنعاء، ويمكن تعديل سعر الصرف يدوياً من الإعدادات عند الحاجة.",
+                                text = "الأسعار المحسوبة تقديرية وليست سعراً مؤكداً من محلات الذهب — يحسبها التطبيق من السعر العالمي وسعر صرف الدولار في صنعاء، ويمكنك تعديل سعر الدولار الفعلي مباشرة من الزر أدناه.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -122,27 +124,53 @@ fun LocalGoldSanaaScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "سعر الصرف المحلي المعتمد في صنعاء (USD/YER)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "سعر صرف الدولار في صنعاء (YER)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (snapshot.isManualSanaaFxActive) "محدد يدوياً" else "تلقائي من السوق",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snapshot.isManualSanaaFxActive) semantics.bullish else MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (effectiveFx != null) "${formatNumber(effectiveFx, 2)} YER" else "غير مسجل بعد",
+                        text = if (effectiveFx != null) "${formatNumber(effectiveFx, 2)} YER" else "غير مسجل بعد — حدّده الآن",
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary
                     )
                     if (intlFxEntity?.spotPrice != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "سعر الصرف الدولي المرجعي (للمعلومة فقط): ${formatNumber(intlFxEntity.spotPrice, 2)} YER",
+                            text = "السعر الدولي الرسمي (للمعلومة فقط — لا يُعتمد لصنعاء): ${formatNumber(intlFxEntity.spotPrice, 2)} YER",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onOpenSanaaFxDialog,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CurrencyExchange,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("تحديد سعر الدولار (صنعاء – YER)")
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,7 +201,7 @@ fun LocalGoldSanaaScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        OutlinedButton(
                             onClick = onRefreshAllMarketData,
                             enabled = !snapshot.isSyncing && !snapshot.isEffectivelyOffline,
                             modifier = Modifier.weight(1f)
@@ -184,7 +212,7 @@ fun LocalGoldSanaaScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (snapshot.isSyncing) "جاري السحب..." else "تحديث تلقائي لصنعاء")
+                            Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث مباشر")
                         }
                         OutlinedButton(
                             onClick = onOpenComparison,

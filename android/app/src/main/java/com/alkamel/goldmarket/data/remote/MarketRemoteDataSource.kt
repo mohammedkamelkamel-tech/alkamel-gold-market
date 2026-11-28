@@ -14,7 +14,7 @@ enum class GoldMarketProvider(
     val labelAr: String,
     val requiresApiKey: Boolean
 ) {
-    AUTO("auto", "جلب تلقائي بالويب (Jsoup)", false),
+    AUTO("auto", "تحديث مباشر من السوق", false),
     GOLDPRICE_ORG("goldprice_org", "GoldPrice.org", false),
     GOLD_API_COM("gold_api_com", "Gold-API.com", false),
     GOLDAPI_IO("goldapi_io", "GoldAPI.io", true),

@@ -72,61 +72,73 @@ class GoldWebScraperRepository {
     }
 
     /**
-     * 2. Yemen (Sana'a) Local Gold & USD/YER Auto-Scraper (Jsoup HTML).
-     * Reads published tables for Yemen karats (24, 22, 21, 18, 14, 12) and Sana'a USD/YER exchange rate.
-     * Any missing karat is automatically computed from global ounce + extracted FX with explicit
-     * «سعر تقديري محسوب من بيانات السوق» disclosure (never fabricated).
+     * 2. Yemen (Sana'a) Local Gold & USD/YER Auto-Scraper.
+     * Priority 1: User-saved manual Sana'a USD/YER exchange rate (always honored and never overwritten).
+     * Priority 2: Real Yemeni local exchange websites for Sana'a (realistic market range 480..650 YER).
+     * Discards global tables that use the obsolete ~236-250 official rate and calculates accurate
+     * Sana'a karat prices (24, 22, 21, 18, 14, 12) from global ounce × real Sana'a FX.
      */
     suspend fun scrapeSanaaLocalMarket(
-        globalOunceUsd: Double?
+        globalOunceUsd: Double?,
+        userManualSanaaFx: Double? = null
     ): Result<ScrapedSanaaLocalResult> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
+        val hasManualFx = userManualSanaaFx != null && userManualSanaaFx > 0.0
 
-        // Step A: Scrape Sana'a USD/YER exchange rate from open Yemen exchange pages
-        val fxScrape = scrapeSanaaUsdToYerRate()
+        // Step A: Determine Sana'a USD/YER rate (Manual priority -> Real Yemeni exchange sites)
+        var effectiveFx: Double?
+        var fxBuy: Double? = null
+        var fxSell: Double? = null
+        var fxConfirmed: Boolean
+        var fxSource: String
 
-        // Step B: Scrape Yemen published gold tables (LivePriceOfGold Yemen -> GoldPriceEra -> GoldPriceZ)
-        val tableScrape = scrapeYemenGoldTableFromLivePriceOfGold()
-            ?: scrapeYemenGoldTableFromGoldPriceEra()
-            ?: scrapeYemenGoldTableFromGoldPriceZ()
+        if (hasManualFx) {
+            effectiveFx = userManualSanaaFx
+            fxSell = userManualSanaaFx
+            fxConfirmed = true
+            fxSource = "سعر صرف صنعاء المحدد يدوياً"
+        } else {
+            val fxScrape = scrapeSanaaUsdToYerRate()
+            effectiveFx = fxScrape?.rate
+            fxBuy = fxScrape?.buy
+            fxSell = fxScrape?.sell
+            fxConfirmed = fxScrape?.isConfirmed ?: false
+            fxSource = fxScrape?.sourceLabelAr ?: "غير متاح تلقائياً — يُنصح بتحديد سعر الدولار في صنعاء"
+        }
 
-        // Step C: Determine best non-fabricated USD/YER rate
-        var effectiveFx = fxScrape?.rate
-        var fxBuy = fxScrape?.buy
-        var fxSell = fxScrape?.sell
-        var fxConfirmed = fxScrape?.isConfirmed ?: false
-        var fxSource = fxScrape?.sourceLabelAr ?: "غير متاح حالياً"
+        // Step B: Scrape published Yemen gold tables ONLY when manual FX is not overriding them,
+        // and discard any table whose implied FX rate is below 450 YER (e.g. old ~236-250 official rate).
+        var validTableScrape: ScrapedYemenTable? = null
+        if (!hasManualFx) {
+            val rawTable = scrapeYemenGoldTableFromLivePriceOfGold()
+                ?: scrapeYemenGoldTableFromGoldPriceEra()
+                ?: scrapeYemenGoldTableFromGoldPriceZ()
 
-        // If Sana'a exchange page did not yield a direct FX rate, derive implied FX from scraped 24K YER / global 24K USD
-        if (effectiveFx == null && tableScrape != null && globalOunceUsd != null && globalOunceUsd > 0.0) {
-            val k24Yer = tableScrape.karatsYer[24]
-            if (k24Yer != null && k24Yer > 0.0) {
-                val globalGram24Usd = globalOunceUsd / TROY_OUNCE_GRAMS
-                val implied = k24Yer / globalGram24Usd
-                if (implied in 200.0..2500.0) {
-                    effectiveFx = implied
-                    fxConfirmed = false
-                    fxSource = "مشتق من جدول ${tableScrape.sourceNameAr} ($ESTIMATED_MARKET_LABEL_AR)"
+            if (rawTable != null) {
+                val k24Yer = rawTable.karatsYer[24]
+                val impliedFx = if (k24Yer != null && globalOunceUsd != null && globalOunceUsd > 0.0) {
+                    k24Yer / (globalOunceUsd / TROY_OUNCE_GRAMS)
+                } else {
+                    null
+                }
+                // Reject international-rate tables (~236-250 YER) or Aden-rate tables (> 900 YER)
+                val isRealisticSanaaTable = impliedFx != null && impliedFx in 450.0..850.0
+                if (isRealisticSanaaTable) {
+                    validTableScrape = rawTable
+                    if (effectiveFx == null) {
+                        effectiveFx = impliedFx
+                        fxConfirmed = false
+                        fxSource = "مشتق من جدول ${rawTable.sourceNameAr} ($ESTIMATED_MARKET_LABEL_AR)"
+                    }
                 }
             }
         }
 
-        // International open FX reference fallback (marked explicitly as non-confirmed reference)
-        if (effectiveFx == null) {
-            val intlFx = fetchOpenInternationalUsdYer()
-            if (intlFx != null && intlFx in 200.0..2500.0) {
-                effectiveFx = intlFx
-                fxConfirmed = false
-                fxSource = "Open Exchange Rates (مرجع دولي — $ESTIMATED_MARKET_LABEL_AR)"
-            }
-        }
-
-        // Step D: Build quotes for all 6 karats (24, 22, 21, 18, 14, 12)
+        // Step C: Build quotes for all 6 karats (24, 22, 21, 18, 14, 12)
         val quotes = linkedMapOf<Int, ScrapedSanaaKaratQuote>()
         for (karat in SUPPORTED_KARATS) {
-            val scrapedYer = tableScrape?.karatsYer?.get(karat)
+            val scrapedYer = validTableScrape?.karatsYer?.get(karat)
             if (scrapedYer != null && scrapedYer > 1000.0) {
-                // Direct published Yemen table price
                 val spreadRatio = 0.012
                 quotes[karat] = ScrapedSanaaKaratQuote(
                     karat = karat,
@@ -134,10 +146,9 @@ class GoldWebScraperRepository {
                     buyYer = scrapedYer * (1.0 - spreadRatio),
                     sellYer = scrapedYer,
                     isConfirmed = true,
-                    sourceLabelAr = "${tableScrape.sourceNameAr} (جدول أسعار الذهب في اليمن)"
+                    sourceLabelAr = "${validTableScrape.sourceNameAr} (جدول أسعار الذهب في اليمن)"
                 )
             } else if (globalOunceUsd != null && globalOunceUsd > 0.0 && effectiveFx != null && effectiveFx > 0.0) {
-                // Automatic calculated fallback with mandatory disclosure label
                 val gramUsd = (globalOunceUsd / TROY_OUNCE_GRAMS) * (karat.toDouble() / 24.0)
                 val estimatedYer = gramUsd * effectiveFx
                 quotes[karat] = ScrapedSanaaKaratQuote(
@@ -146,19 +157,23 @@ class GoldWebScraperRepository {
                     buyYer = null,
                     sellYer = null,
                     isConfirmed = false,
-                    sourceLabelAr = ESTIMATED_MARKET_LABEL_AR
+                    sourceLabelAr = if (hasManualFx) {
+                        "محسوب وفق سعر صرف صنعاء المحدد يدوياً ($ESTIMATED_MARKET_LABEL_AR)"
+                    } else {
+                        ESTIMATED_MARKET_LABEL_AR
+                    }
                 )
             }
         }
 
         if (quotes.isEmpty() && effectiveFx == null) {
             return@withContext Result.failure(
-                IllegalStateException("تعذر سحب أسعار الذهب المحلية أو سعر الصرف في صنعاء من المواقع العامة حالياً.")
+                IllegalStateException("تعذر سحب سعر الصرف الفعلي لصنعاء تلقائياً. يمكنك تحديد سعر الدولار في صنعاء مباشرة من زر التحديد اليدوي.")
             )
         }
 
         val overallSource = when {
-            tableScrape != null -> "${tableScrape.sourceNameAr} · $fxSource"
+            validTableScrape != null -> "${validTableScrape.sourceNameAr} · $fxSource"
             effectiveFx != null -> "$ESTIMATED_MARKET_LABEL_AR ($fxSource)"
             else -> ESTIMATED_MARKET_LABEL_AR
         }
@@ -281,7 +296,7 @@ class GoldWebScraperRepository {
             changeUsd = chg,
             changePercent = chgPct,
             intradaySeries = intraday.points,
-            sourceLabelAr = "LivePriceOfGold.com (جلب تلقائي Jsoup)",
+            sourceLabelAr = "LivePriceOfGold.com (تحديث مباشر من السوق)",
             fetchedAtMillis = System.currentTimeMillis()
         )
     }
@@ -347,7 +362,7 @@ class GoldWebScraperRepository {
             changeUsd = chg,
             changePercent = chgPct,
             intradaySeries = intraday.points,
-            sourceLabelAr = "Investing.com (جلب تلقائي Jsoup)",
+            sourceLabelAr = "Investing.com (تحديث مباشر من السوق)",
             fetchedAtMillis = System.currentTimeMillis()
         )
     }
@@ -532,25 +547,32 @@ class GoldWebScraperRepository {
 
     private fun scrapeSanaaUsdToYerRate(): ScrapedFxInfo? {
         val candidates = listOf(
-            "2dec.net (أسعار الصرف في صنعاء)" to "https://2dec.net/rate.html",
-            "Yemen-Exchange (صنعاء)" to "https://yemen-exchange.com/",
-            "أسعار الصرف في اليمن" to "https://www.al-yemen.org/"
+            "ye-rial.com (صرف صنعاء)" to "https://ye-rial.com/",
+            "exrye.com (صرف صنعاء)" to "https://exrye.com/",
+            "المهرية نت (صرف صنعاء)" to "https://almahriah.net/",
+            "2dec.net (صرف صنعاء)" to "https://2dec.net/rate.html",
+            "Yemen-Exchange (صرف صنعاء)" to "https://yemen-exchange.com/"
         )
 
         for ((label, url) in candidates) {
             try {
                 val doc = fetchHtml(url)
-                // Look for tables/sections referencing Sana'a + US Dollar
-                val blocks = doc.select("table, section, div.card, div.box, article")
+                // Pass 1: Look for tables/sections explicitly referencing Sana'a + US Dollar
+                val blocks = doc.select("table, section, div.card, div.box, article, div")
                 for (block in blocks) {
                     val blockText = normalizeArabicDigits(block.text())
+                    if (blockText.length > 4000) continue
                     if (!blockText.contains("صنعاء") && !blockText.lowercase().contains("sanaa")) continue
-                    for (row in block.select("tr, li, p")) {
+                    for (row in block.select("tr, li, p, div")) {
                         val rowText = normalizeArabicDigits(row.text())
-                        val isUsdRow = rowText.contains("دولار") || rowText.lowercase().contains("usd") || rowText.contains("أمريكي")
+                        if (rowText.length > 260) continue
+                        val isUsdRow = rowText.contains("دولار") ||
+                            rowText.lowercase().contains("usd") ||
+                            rowText.contains("أمريكي") ||
+                            rowText.contains("الامريكي")
                         if (!isUsdRow) continue
-                        // Realistic Sana'a USD/YER market bounds (prevents confusing Aden/2000+ or dates)
-                        val nums = extractNumbers(rowText).filter { it in 480.0..750.0 }
+                        // Realistic Sana'a USD/YER market bounds (480..650 YER — excludes ~250 official and ~1500+ Aden)
+                        val nums = extractNumbers(rowText).filter { it in 480.0..650.0 }
                         if (nums.size >= 2) {
                             val buy = minOf(nums[0], nums[1])
                             val sell = maxOf(nums[0], nums[1])
@@ -573,25 +595,10 @@ class GoldWebScraperRepository {
                     }
                 }
             } catch (_: Throwable) {
-                // Move to next open exchange site
+                // Move to next Yemeni exchange site
             }
         }
         return null
-    }
-
-    private fun fetchOpenInternationalUsdYer(): Double? {
-        return try {
-            val body = Jsoup.connect("https://open.er-api.com/v6/latest/USD")
-                .userAgent(USER_AGENT)
-                .timeout(TIMEOUT_MS)
-                .ignoreContentType(true)
-                .execute()
-                .body()
-            val rates = JSONObject(body).getJSONObject("rates")
-            rates.optDouble("YER", -1.0).takeIf { it > 0.0 }
-        } catch (_: Throwable) {
-            null
-        }
     }
 
     // ------------------------------------------------------------------------

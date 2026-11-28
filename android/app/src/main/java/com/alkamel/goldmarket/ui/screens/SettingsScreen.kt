@@ -161,16 +161,34 @@ fun SettingsScreen(
                         }
                     }
 
-                    Text("مصدر أسعار الذهب العالمية:", style = MaterialTheme.typography.labelMedium)
+                    Text("المصادر المفتوحة للذهب العالمي (بدون مفتاح):", style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        GoldMarketProvider.entries.forEach { p ->
+                        GoldMarketProvider.entries.filter { !it.requiresApiKey }.forEach { p ->
                             FilterChip(
                                 selected = cachedSnapshot.selectedProvider == p,
                                 onClick = { onSelectProvider(p) },
                                 label = { Text(p.labelAr) }
+                            )
+                        }
+                    }
+
+                    Text("مصادر متقدمة (تتطلب مفتاح API — اختياري):", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GoldMarketProvider.entries.filter { it.requiresApiKey }.forEach { p ->
+                            FilterChip(
+                                selected = cachedSnapshot.selectedProvider == p,
+                                onClick = { onSelectProvider(p) },
+                                label = {
+                                    Text(
+                                        if (p.isConfigured()) "${p.labelAr} (مفعّل)" else "${p.labelAr} (مفتاح)"
+                                    )
+                                }
                             )
                         }
                     }
@@ -366,7 +384,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("وضع العمل بدون إنترنت (Offline Mode)", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = if (cachedSnapshot.isEffectivelyOffline) "نشط — يعرض آخر البيانات المخزنة في Room" else "متصل بالشبكة",
+                                text = if (cachedSnapshot.isEffectivelyOffline) "نشط — يعرض آخر الأسعار المحفوظة على جهازك" else "متصل بالشبكة",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -412,7 +430,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "يعتمد التطبيق على السحب التلقائي من المواقع المفتوحة (Jsoup). استخدم هذا الخيار فقط إذا أردت ضبط سعر صرف الدولار في صنعاء يدوياً.",
+                        text = "يعتمد التطبيق على التحديث المباشر من السوق تلقائياً. استخدم هذا الخيار فقط إذا أردت تعديل سعر محلي أو سعر صرف بشكل مخصص.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -421,7 +439,7 @@ fun SettingsScreen(
                     }
 
                     OutlinedButton(onClick = { onClearLocalCache(true) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("مسح الكاش مع الاحتفاظ بسجل التوقعات")
+                        Text("مسح البيانات المؤقتة مع الاحتفاظ بسجل التوقعات")
                     }
 
                     OutlinedButton(onClick = { onClearLocalCache(false) }, modifier = Modifier.fillMaxWidth()) {

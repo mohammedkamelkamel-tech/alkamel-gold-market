@@ -37,6 +37,7 @@ import com.alkamel.goldmarket.domain.MarketDirection
 import com.alkamel.goldmarket.domain.MarketStatusEngine
 import com.alkamel.goldmarket.navigation.AlKamelSection
 import com.alkamel.goldmarket.ui.components.OfflineCacheBanner
+import com.alkamel.goldmarket.ui.components.PracticalOutlookSection
 import com.alkamel.goldmarket.ui.components.formatArabicTimestamp
 import com.alkamel.goldmarket.ui.components.formatNumber
 
@@ -95,69 +96,44 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "حالة السوق",
+                            text = "حالة السوق الآن",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "${marketStatus.direction.badgeSymbol} ${marketStatus.direction.labelAr}",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = directionColor
                         )
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "قوة الاتجاه",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = marketStatus.trendStrengthLabelAr,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "درجة الثقة",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = marketStatus.confidenceLabelAr,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "آخر تحديث: ${formatArabicTimestamp(marketStatus.lastUpdatedAtMillis)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    PracticalOutlookSection(outlook = marketStatus.practicalOutlook)
 
                     Spacer(modifier = Modifier.height(14.dp))
                     HorizontalDivider(color = semantics.subtleBorder)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "آخر تحديث: ${formatArabicTimestamp(marketStatus.lastUpdatedAtMillis)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (snapshot.isEffectivelyOffline) "غير متصل" else "متصل",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snapshot.isEffectivelyOffline) semantics.neutralWarning else semantics.bullish
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = marketStatus.analyticalSummaryAr,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -174,13 +150,13 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث تلقائي")
+                            Text(if (snapshot.isSyncing) "جاري التحديث..." else "تحديث مباشر")
                         }
                         OutlinedButton(
-                            onClick = { onNavigateToSection(AlKamelSection.GOLD_CALCULATOR) },
+                            onClick = { onNavigateToSection(AlKamelSection.SMART_ANALYSIS) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("حاسبة الذهب")
+                            Text("التحليل التفصيلي")
                         }
                     }
                 }
@@ -190,7 +166,7 @@ fun HomeScreen(
         // 2. بطاقات مختصرة لأهم الأسعار
         item {
             Text(
-                text = "ملخص الأسعار المخزنة محلياً",
+                text = "ملخص أهم الأسعار الآن",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
@@ -205,7 +181,7 @@ fun HomeScreen(
                     } else "—",
                     detailText = if (globalOunce != null) {
                         "${globalOunce.sourceLabel} · ${formatArabicTimestamp(globalOunce.updatedAtMillis)}"
-                    } else "جاري السحب التلقائي من مواقع البورصة",
+                    } else "جاري التحديث المباشر من السوق",
                     onClick = { onNavigateToSection(AlKamelSection.GLOBAL_GOLD) }
                 )
 
@@ -217,21 +193,21 @@ fun HomeScreen(
                         "${formatNumber(sanaa21.spotPrice, 0)} YER"
                     } else "—",
                     detailText = if (sanaa21 != null) {
-                        val cert = if (sanaa21.isConfirmed) sanaa21.sourceLabel else "سعر تقديري محسوب من بيانات السوق"
+                        val cert = if (sanaa21.isConfirmed) sanaa21.sourceLabel else "سعر تقديري محسوب (ليس سعراً مؤكداً من محلات الذهب)"
                         "$cert · ${formatArabicTimestamp(sanaa21.updatedAtMillis)}"
-                    } else "يُجلب تلقائياً من مواقع اليمن أو يُحسب تقديرياً",
+                    } else "اضغط لضبط سعر الدولار في صنعاء وحساب الأسعار",
                     onClick = { onNavigateToSection(AlKamelSection.LOCAL_GOLD_SANAA) }
                 )
 
                 PriceSummaryCard(
-                    title = "سعر صرف الدولار المرجعي (صنعاء)",
+                    title = "سعر صرف الدولار المعتمد (صنعاء – YER)",
                     primaryValue = if (fxRate?.spotPrice != null) {
                         "${formatNumber(fxRate.spotPrice, 2)} YER"
                     } else "—",
                     detailText = if (fxRate != null) {
                         "${fxRate.sourceLabel} · ${formatArabicTimestamp(fxRate.updatedAtMillis)}"
-                    } else "يُجلب تلقائياً لحساب أسعار صنعاء والذهب",
-                    onClick = { onNavigateToSection(AlKamelSection.GOLD_CALCULATOR) }
+                    } else "حدّد سعر الدولار الفعلي في صنعاء من صفحة «صنعاء» أو «المزيد»",
+                    onClick = { onNavigateToSection(AlKamelSection.LOCAL_GOLD_SANAA) }
                 )
             }
         }

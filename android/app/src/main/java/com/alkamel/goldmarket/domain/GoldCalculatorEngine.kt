@@ -83,7 +83,7 @@ object GoldCalculatorEngine {
         var localBuyPerGramYer: Double? = null
         var localSellPerGramYer: Double? = null
         var localCertainty = PriceCertainty.UNAVAILABLE
-        var localNote = "لم يتم تسجيل سعر محلي لعيار ${karat.karat} في قاعدة البيانات المحلية بعد."
+        var localNote = "لم يتم تسجيل سعر محلي لعيار ${karat.karat} في صنعاء بعد."
 
         if (directLocal != null) {
             localBuyPerGramYer = directLocal.buyPrice
