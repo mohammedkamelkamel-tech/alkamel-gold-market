@@ -99,7 +99,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon --console=plain
 
       - name: Verify APK output exists
         working-directory: android

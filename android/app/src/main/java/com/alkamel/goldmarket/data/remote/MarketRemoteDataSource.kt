@@ -479,10 +479,10 @@ class MarketRemoteDataSource {
         }
         val current = meta?.optDouble("regularMarketPrice", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
             ?: closes.lastOrNull()
-            ?: return null
+            ?: return@runCatching null
         val prev = if (closes.size >= 2) closes[closes.size - 2]
         else meta?.optDouble("chartPreviousClose", Double.NaN)?.takeIf { !it.isNaN() && it > 0.0 }
-            ?: return null
+            ?: return@runCatching null
         val changePct = ((current - prev) / prev) * 100.0
         val impact = when {
             changePct <= -thresholdPct -> MacroGoldImpact.BULLISH
